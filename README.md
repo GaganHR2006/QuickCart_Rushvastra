@@ -1,0 +1,44 @@
+# QuickCart (Project RushVastra)
+
+On-demand quick-commerce customer mobile application (Android & iOS) built with **Flutter**, **Riverpod**, **go_router**, and **Supabase** (`PostgreSQL + pgvector`, Auth, Storage, Realtime, Edge Functions).
+
+## Architecture
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full system architecture, shared customer/seller backend design, folder structure, and phased roadmap.
+
+## Prerequisites
+
+- **Flutter SDK** `>= 3.47.x` (Dart `>= 3.13.x`)
+- **Git**
+- **Node.js / npx** (for `npx supabase` CLI)
+- **Android Studio / Android SDK** (accept licenses with `flutter doctor --android-licenses`)
+- **Xcode on macOS** (required for iOS builds/simulators)
+
+## Local Setup
+
+1. **Install Flutter dependencies:**
+   ```bash
+   flutter pub get
+   ```
+
+2. **Configure environment variables (public client keys only):**
+   ```bash
+   cp .env.example .env
+   ```
+   Populate `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env`.
+   - **Never** put `service_role` keys, Razorpay secrets, or AI provider keys in `.env` or Flutter code.
+   - `.env` is excluded by `.gitignore`. Pass it at build/run time using:
+     ```bash
+     flutter run --dart-define-from-file=.env
+     ```
+
+3. **Verify code & tests:**
+   ```bash
+   flutter analyze
+   flutter test
+   npx supabase --version
+   ```
+
+## Development Status
+
+Tracked in [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md).
