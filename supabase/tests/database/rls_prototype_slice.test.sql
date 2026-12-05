@@ -1,4 +1,4 @@
--- QuickCart Phase 1: pgTAP RLS & Security Integration Tests
+-- QuickCart Phase 1: pgTAP RLS & Least-Privilege Security Integration Tests
 -- Run locally with: npx supabase test db
 
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
@@ -7,10 +7,10 @@ BEGIN;
 
 SET LOCAL search_path = extensions, public, auth;
 
-SELECT plan(61);
+SELECT plan(81);
 
 -- ---------------------------------------------------------------------------
--- 1. Schema, RLS, Indexes, and Storage Bucket Verification (21 assertions)
+-- 1. Schema, RLS, Indexes, Storage Bucket, Default ACLs & Service Role (23 assertions)
 -- ---------------------------------------------------------------------------
 SELECT has_table('public', 'profiles', 'profiles table exists');
 SELECT has_table('public', 'addresses', 'addresses table exists');
@@ -57,6 +57,84 @@ SELECT is(
   false,
   'visual-search-queries storage bucket exists and is private'
 );
+
+SELECT ok(
+  has_table_privilege('service_role', 'public.orders', 'INSERT')
+  AND has_table_privilege('service_role', 'public.coupons', 'SELECT')
+  AND has_table_privilege('service_role', 'public.image_embeddings', 'INSERT'),
+  'service_role retains full required table privileges'
+);
+
+SELECT is(
+  (
+    SELECT count(*)::integer
+    FROM pg_catalog.pg_default_acl d
+    JOIN pg_catalog.pg_namespace n ON n.oid = d.defaclnamespace
+    CROSS JOIN LATERAL pg_catalog.aclexplode(d.defaclacl) AS acl
+    WHERE n.nspname = 'public'
+      AND pg_get_userbyid(d.defaclrole) = 'postgres'
+      AND (
+        acl.grantee = 0
+        OR pg_get_userbyid(acl.grantee) IN ('anon', 'authenticated')
+      )
+  ),
+  0,
+  'postgres default ACLs in public no longer grant privileges to anon, authenticated, or PUBLIC'
+);
+
+SELECT is(
+  (
+    SELECT count(*)::integer
+    FROM pg_catalog.pg_default_acl d
+    WHERE d.defaclnamespace = 0
+      AND pg_get_userbyid(d.defaclrole) = 'postgres'
+      AND d.defaclobjtype = 'f'
+      AND NOT EXISTS (
+        SELECT 1
+        FROM pg_catalog.aclexplode(d.defaclacl) AS acl
+        WHERE acl.grantee = 0
+           OR pg_get_userbyid(acl.grantee) IN ('anon', 'authenticated')
+      )
+  ),
+  1,
+  'postgres global default function ACL exists and excludes PUBLIC, anon, and authenticated'
+);
+
+CREATE FUNCTION public._test_default_priv_probe()
+RETURNS integer
+LANGUAGE sql
+AS $$ SELECT 1 $$;
+
+SELECT is(
+  has_function_privilege('anon', 'public._test_default_priv_probe()', 'EXECUTE'),
+  false,
+  'Newly created function does not grant EXECUTE to anon by default'
+);
+
+SELECT is(
+  has_function_privilege('authenticated', 'public._test_default_priv_probe()', 'EXECUTE'),
+  false,
+  'Newly created function does not grant EXECUTE to authenticated by default'
+);
+
+SET LOCAL ROLE anon;
+SELECT throws_ok(
+  $$SELECT public._test_default_priv_probe()$$,
+  '42501',
+  NULL,
+  'anon cannot execute newly created function without explicit GRANT'
+);
+
+SET LOCAL ROLE authenticated;
+SELECT throws_ok(
+  $$SELECT public._test_default_priv_probe()$$,
+  '42501',
+  NULL,
+  'authenticated cannot execute newly created function without explicit GRANT'
+);
+
+RESET ROLE;
+DROP FUNCTION public._test_default_priv_probe();
 
 -- ---------------------------------------------------------------------------
 -- 2. Privileged Fixture Setup (Customer A, Customer B, Seller C)
@@ -146,7 +224,7 @@ VALUES
   ('b4000000-0000-4000-8000-000000000001', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'idem-test-b-001', 'razorpay', 79900, 'captured');
 
 -- ---------------------------------------------------------------------------
--- 3. Customer A Tests (25 assertions)
+-- 3. Customer A Tests (34 assertions)
 -- ---------------------------------------------------------------------------
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","role":"authenticated"}', true);
@@ -186,7 +264,18 @@ SELECT is(
     LIMIT 1
   ),
   '30000000-0000-4000-8000-000000000001'::uuid,
-  'match_product_embeddings returns expected product for test vector'
+  'match_product_embeddings (SECURITY DEFINER) returns expected product for test vector'
+);
+
+SELECT lives_ok(
+  $$UPDATE public.profiles SET full_name = 'Customer A Updated' WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'$$,
+  'Customer A can update allowed profile columns (full_name)'
+);
+
+SELECT lives_ok(
+  $$INSERT INTO public.customer_requests (user_id, storage_path, filters)
+    VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/req2.jpg', '{}'::jsonb)$$,
+  'Customer A can insert customer_requests with allowed columns'
 );
 
 SELECT is(
@@ -231,11 +320,33 @@ SELECT throws_ok(
 );
 
 SELECT throws_ok(
-  $$INSERT INTO public.customer_requests (user_id, storage_path)
-    VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/stolen.jpg')$$,
+  $$INSERT INTO public.customer_requests (user_id, storage_path, filters)
+    VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/stolen.jpg', '{}'::jsonb)$$,
   '23514',
   NULL,
   'customer_requests CHECK constraint rejects storage_path without owner prefix'
+);
+
+SELECT throws_ok(
+  $$INSERT INTO public.customer_requests (user_id, storage_path, status)
+    VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/spoof.jpg', 'completed')$$,
+  '42501',
+  NULL,
+  'Customer A cannot insert customer_request with status = completed'
+);
+
+SELECT throws_ok(
+  $$UPDATE public.customer_requests SET status = 'completed' WHERE id = 'a3000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  NULL,
+  'Customer A cannot UPDATE customer_requests'
+);
+
+SELECT throws_ok(
+  $$DELETE FROM public.customer_requests WHERE id = 'a3000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  NULL,
+  'Customer A cannot DELETE customer_requests'
 );
 
 SELECT throws_ok(
@@ -245,11 +356,25 @@ SELECT throws_ok(
   'Customer A cannot escalate profiles.role to seller'
 );
 
-UPDATE public.products SET base_price_paise = 1 WHERE id = '30000000-0000-4000-8000-000000000001';
-SELECT is(
-  (SELECT base_price_paise FROM public.products WHERE id = '30000000-0000-4000-8000-000000000001'),
-  49900::bigint,
-  'Customer A cannot update products'
+SELECT throws_ok(
+  $$UPDATE public.profiles SET phone = '+919999999999' WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'$$,
+  '42501',
+  NULL,
+  'Customer A cannot update profiles.phone directly'
+);
+
+SELECT throws_ok(
+  $$UPDATE public.profiles SET email = 'spoof@quickcart.local' WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'$$,
+  '42501',
+  NULL,
+  'Customer A cannot update profiles.email directly'
+);
+
+SELECT throws_ok(
+  $$UPDATE public.products SET base_price_paise = 1 WHERE id = '30000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  NULL,
+  'Customer A cannot update products (no UPDATE privilege)'
 );
 
 UPDATE public.inventory SET stock_quantity = 999 WHERE store_id = '10000000-0000-4000-8000-000000000001';
@@ -257,6 +382,13 @@ SELECT is(
   (SELECT count(*)::integer FROM public.inventory WHERE stock_quantity = 999),
   0,
   'Customer A cannot update inventory stock'
+);
+
+SELECT throws_ok(
+  $$TRUNCATE public.products$$,
+  '42501',
+  NULL,
+  'authenticated cannot TRUNCATE application tables'
 );
 
 SELECT throws_ok(
@@ -275,10 +407,18 @@ SELECT throws_ok(
   'Customer A cannot directly INSERT into payments'
 );
 
-SELECT is(
-  (SELECT count(*)::integer FROM public.coupons),
-  0,
-  'Customer A cannot list coupons table directly'
+SELECT throws_ok(
+  $$SELECT count(*) FROM public.coupons$$,
+  '42501',
+  NULL,
+  'Customer A cannot SELECT coupons table directly'
+);
+
+SELECT throws_ok(
+  $$SELECT count(*) FROM public.image_embeddings$$,
+  '42501',
+  NULL,
+  'Customer A cannot SELECT image_embeddings table directly'
 );
 
 -- ---------------------------------------------------------------------------
@@ -348,15 +488,43 @@ SELECT throws_ok(
 );
 
 -- ---------------------------------------------------------------------------
--- 7. Anonymous User Tests (7 assertions)
+-- 7. Anonymous User Tests (11 assertions)
 -- ---------------------------------------------------------------------------
 SET LOCAL ROLE anon;
 SELECT set_config('request.jwt.claims', '{"role":"anon"}', true);
 
-SELECT is((SELECT count(*)::integer FROM public.profiles), 0, 'anon cannot read profiles');
-SELECT is((SELECT count(*)::integer FROM public.addresses), 0, 'anon cannot read addresses');
-SELECT is((SELECT count(*)::integer FROM public.orders), 0, 'anon cannot read orders');
-SELECT is((SELECT count(*)::integer FROM public.coupons), 0, 'anon cannot read coupons');
+SELECT throws_ok($$SELECT count(*) FROM public.profiles$$, '42501', NULL, 'anon cannot SELECT profiles');
+SELECT throws_ok($$SELECT count(*) FROM public.addresses$$, '42501', NULL, 'anon cannot SELECT addresses');
+SELECT throws_ok($$SELECT count(*) FROM public.orders$$, '42501', NULL, 'anon cannot SELECT orders');
+SELECT throws_ok($$SELECT count(*) FROM public.coupons$$, '42501', NULL, 'anon cannot SELECT coupons');
+
+SELECT throws_ok(
+  $$INSERT INTO public.products (category_id, name, slug, base_price_paise)
+    VALUES ('20000000-0000-4000-8000-000000000001', 'Spoof', 'spoof-prod', 100)$$,
+  '42501',
+  NULL,
+  'anon cannot INSERT into products'
+);
+
+SELECT throws_ok($$TRUNCATE public.products$$, '42501', NULL, 'anon cannot TRUNCATE application tables');
+
+SELECT throws_ok(
+  $$SELECT * FROM public.match_product_embeddings(
+    (SELECT array_agg(0.0::real ORDER BY i)::extensions.vector(512) FROM generate_series(1, 512) AS i),
+    1,
+    0.0
+  )$$,
+  '42501',
+  NULL,
+  'anon cannot execute match_product_embeddings()'
+);
+
+SELECT throws_ok(
+  $$SELECT * FROM public.validate_coupon('RUSH10', 100000)$$,
+  '42501',
+  NULL,
+  'anon cannot execute validate_coupon()'
+);
 
 SELECT ok((SELECT count(*) >= 5 FROM public.stores), 'anon can read active stores');
 SELECT ok((SELECT count(*) >= 40 FROM public.products), 'anon can read active products');

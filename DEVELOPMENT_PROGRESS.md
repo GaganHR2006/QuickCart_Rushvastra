@@ -43,10 +43,11 @@
 - `supabase/migrations/20261205000003_indexes.sql` (B-tree, FK indexes, GiST spatial, GIN FTS & trigram, HNSW cosine vector)
 - `supabase/migrations/20261205000004_functions_triggers.sql` (`set_updated_at`, `handle_new_user`, `prevent_profile_role_escalation`, `get_serviceable_stores`, `validate_coupon`, `match_product_embeddings`, `enforce_order_status_transition`, `log_order_status_history`)
 - `supabase/migrations/20261205000005_rls_policies.sql` (RLS on all 17 tables + store-owner `inventory` `SELECT` + private `visual-search-queries` storage bucket)
+- `supabase/migrations/20261205234500_corrective_least_privilege_rls.sql` (Least-privilege table & column grants, `postgres` default ACL hardening, `customer_requests` UPDATE/DELETE removal, `match_product_embeddings` `SECURITY DEFINER` conversion)
 - `supabase/seed.sql` (1 dev seller, 5 Bengaluru stores, 5 categories, 40 products, 148 variants, 40 images, varied store inventory, 3 `test-fixture` 512-dim embeddings, 3 coupons)
-- `supabase/tests/database/rls_prototype_slice.test.sql` (61 pgTAP assertions covering Customer A, Customer B, Seller, `anon`, triggers, and vector search)
-- `docs/DATABASE_SCHEMA.md` & `docs/RLS_SECURITY_REVIEW.md`
+- `supabase/tests/database/rls_prototype_slice.test.sql` (76 pgTAP assertions covering Customer A, Customer B, Seller, `anon`, column grants, default ACLs, triggers, and vector search)
+- `docs/DATABASE_SCHEMA.md`, `docs/RLS_SECURITY_REVIEW.md`, & `README.md`
 
 ### Verification Status
-- **Local Supabase (`127.0.0.1:54322`):** `npx supabase start`, `npx supabase db reset`, and `npx supabase test db` **PASSED** (`Files=1, Tests=61, Result: PASS`).
-- **Remote Supabase:** Not touched (per Phase 1 boundary).
+- **Local Supabase (`127.0.0.1:54322`):** `npx supabase start`, `npx supabase db reset`, and `npx supabase test db` **PASSED** (`Files=1, Tests=76, Result: PASS`).
+- **Remote Supabase:** Not touched (awaiting explicit deployment approval).

@@ -42,3 +42,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full system architectur
 ## Development Status
 
 Tracked in [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md).
+
+## Database Migration Rule (Least Privilege)
+
+Default privileges for `anon`, `authenticated`, and `PUBLIC` have been removed for future objects created by `postgres` in `public`. **Every new table, sequence, or function migration must include explicit `GRANT` statements and RLS policies** (where applicable).
