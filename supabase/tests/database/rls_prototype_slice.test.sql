@@ -7,7 +7,7 @@ BEGIN;
 
 SET LOCAL search_path = extensions, public, auth;
 
-SELECT plan(85);
+SELECT plan(95);
 
 -- ---------------------------------------------------------------------------
 -- 1. Schema, RLS, Indexes, Storage Bucket, Default ACLs & Service Role (23 assertions)
@@ -223,6 +223,9 @@ VALUES
   ('a4000000-0000-4000-8000-000000000001', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'idem-test-a-001', 'razorpay', 49900, 'captured'),
   ('b4000000-0000-4000-8000-000000000001', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'idem-test-b-001', 'razorpay', 79900, 'captured');
 
+INSERT INTO public.coupons (code, description, discount_type, discount_value, max_discount_paise, min_order_paise, valid_from, valid_until, is_active)
+VALUES ('TEST50UNCAP', 'Test 50% un-capped for overflow check', 'percentage', 50, NULL, 0, now() - interval '1 day', now() + interval '1 day', true);
+
 -- ---------------------------------------------------------------------------
 -- 3. Customer A Tests (34 assertions)
 -- ---------------------------------------------------------------------------
@@ -265,6 +268,97 @@ SELECT is(
   ),
   '30000000-0000-4000-8000-000000000001'::uuid,
   'match_product_embeddings (SECURITY DEFINER) returns expected product for test vector'
+);
+
+SELECT is(
+  (
+    SELECT count(*)::integer
+    FROM public.match_product_embeddings(
+      (
+        SELECT array_agg(CASE WHEN i = 1 THEN 1.0::real ELSE 0.0::real END ORDER BY i)::extensions.vector(512)
+        FROM generate_series(1, 512) AS i
+      ),
+      NULL,
+      0.9
+    )
+  ),
+  1,
+  'match_product_embeddings handles NULL p_match_count with default 20'
+);
+
+SELECT throws_ok(
+  $$SELECT * FROM public.match_product_embeddings(NULL::extensions.vector(512), 5, 0.5)$$,
+  '22023',
+  NULL,
+  'match_product_embeddings rejects NULL p_query_embedding'
+);
+
+SELECT throws_ok(
+  $$SELECT * FROM public.match_product_embeddings(
+    (SELECT array_agg(CASE WHEN i = 1 THEN 1.0::real ELSE 0.0::real END ORDER BY i)::extensions.vector(512) FROM generate_series(1, 512) AS i),
+    5,
+    NULL
+  )$$,
+  '22023',
+  NULL,
+  'match_product_embeddings rejects NULL p_min_similarity'
+);
+
+SELECT throws_ok(
+  $$SELECT * FROM public.match_product_embeddings(
+    (SELECT array_agg(CASE WHEN i = 1 THEN 1.0::real ELSE 0.0::real END ORDER BY i)::extensions.vector(512) FROM generate_series(1, 512) AS i),
+    5,
+    'NaN'::double precision
+  )$$,
+  '22023',
+  NULL,
+  'match_product_embeddings rejects NaN p_min_similarity'
+);
+
+SELECT throws_ok(
+  $$SELECT * FROM public.match_product_embeddings(
+    (SELECT array_agg(CASE WHEN i = 1 THEN 1.0::real ELSE 0.0::real END ORDER BY i)::extensions.vector(512) FROM generate_series(1, 512) AS i),
+    5,
+    1.5
+  )$$,
+  '22023',
+  NULL,
+  'match_product_embeddings rejects p_min_similarity > 1.0'
+);
+
+SELECT throws_ok(
+  $$SELECT * FROM public.match_product_embeddings(
+    (SELECT array_agg(CASE WHEN i = 1 THEN 1.0::real ELSE 0.0::real END ORDER BY i)::extensions.vector(512) FROM generate_series(1, 512) AS i),
+    5,
+    -1.5
+  )$$,
+  '22023',
+  NULL,
+  'match_product_embeddings rejects p_min_similarity < -1.0'
+);
+
+SELECT is(
+  (SELECT discount_paise FROM public.validate_coupon('RUSH10', 9000000000000000000::bigint)),
+  20000::bigint,
+  'validate_coupon handles large BIGINT subtotal without overflow and caps at max_discount_paise'
+);
+
+SELECT is(
+  (SELECT discount_paise FROM public.validate_coupon('TEST50UNCAP', 9000000000000000000::bigint)),
+  4500000000000000000::bigint,
+  'validate_coupon computes uncapped percentage in NUMERIC and casts to BIGINT without overflow'
+);
+
+SELECT is(
+  (SELECT discount_paise FROM public.validate_coupon('WELCOME100', 50000)),
+  10000::bigint,
+  'validate_coupon computes flat_paise discount accurately'
+);
+
+SELECT is(
+  (SELECT is_valid FROM public.validate_coupon('RUSH10', 50000)),
+  false,
+  'validate_coupon rejects subtotal below min_order_paise'
 );
 
 SELECT lives_ok(
