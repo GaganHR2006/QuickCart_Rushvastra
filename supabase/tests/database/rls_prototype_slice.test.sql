@@ -7,7 +7,7 @@ BEGIN;
 
 SET LOCAL search_path = extensions, public, auth;
 
-SELECT plan(81);
+SELECT plan(85);
 
 -- ---------------------------------------------------------------------------
 -- 1. Schema, RLS, Indexes, Storage Bucket, Default ACLs & Service Role (23 assertions)
@@ -532,6 +532,40 @@ SELECT ok(
   (SELECT count(*) >= 1 FROM public.get_serviceable_stores(12.9784, 77.6412)),
   'anon can call get_serviceable_stores()'
 );
+
+SELECT * FROM (
+  SELECT CASE
+    WHEN pg_catalog.to_regprocedure('public.rls_auto_enable()') IS NOT NULL THEN
+      extensions.collect_tap(
+        extensions.is(
+          has_function_privilege('anon', 'public.rls_auto_enable()', 'EXECUTE'),
+          false,
+          'anon cannot execute public.rls_auto_enable()'
+        ),
+        extensions.is(
+          has_function_privilege('authenticated', 'public.rls_auto_enable()', 'EXECUTE'),
+          false,
+          'authenticated cannot execute public.rls_auto_enable()'
+        ),
+        extensions.is(
+          has_function_privilege('service_role', 'public.rls_auto_enable()', 'EXECUTE'),
+          false,
+          'service_role cannot execute public.rls_auto_enable()'
+        ),
+        extensions.ok(
+          EXISTS (
+            SELECT 1
+            FROM pg_catalog.pg_event_trigger
+            WHERE evtname = 'ensure_rls'
+              AND evtenabled <> 'D'
+          ),
+          'ensure_rls event trigger remains registered and enabled'
+        )
+      )
+    ELSE
+      extensions.skip('public.rls_auto_enable() and ensure_rls are hosted-only platform objects not present in local image', 4)
+  END
+) AS rls_auto_enable_checks;
 
 RESET ROLE;
 
