@@ -67,3 +67,6 @@ lib/firebase_options.dart
 # Supabase local temp & branches
 supabase/.temp/
 supabase/.branches/
+
+# Supabase Dashboard SQL snippets
+supabase/snippets/
