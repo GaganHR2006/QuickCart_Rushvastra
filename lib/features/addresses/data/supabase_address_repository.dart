@@ -6,8 +6,8 @@ import '../domain/address_repository.dart';
 
 /// Supabase-backed implementation of [AddressRepository].
 ///
-/// Respects the partial unique index `uq_addresses_default_per_user` by
-/// clearing existing defaults before setting a new default address.
+/// Respects `uq_addresses_default_per_user` via a two-step update with
+/// prototype-level best-effort compensation (not an atomic transaction).
 class SupabaseAddressRepository implements AddressRepository {
   SupabaseAddressRepository(this._client);
 
@@ -26,12 +26,54 @@ class SupabaseAddressRepository implements AddressRepository {
     return userId;
   }
 
-  Future<void> _clearDefaults(String userId) async {
+  Future<String?> _findDefaultAddressId(String userId) async {
+    final row = await _client
+        .from('addresses')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('is_default', true)
+        .maybeSingle();
+    return row?['id'] as String?;
+  }
+
+  Future<void> _clearDefaultById({
+    required String userId,
+    required String addressId,
+  }) async {
     await _client
         .from('addresses')
         .update(<String, dynamic>{'is_default': false})
+        .eq('id', addressId)
         .eq('user_id', userId)
-        .eq('is_default', true);
+        .select('id')
+        .single();
+  }
+
+  Future<Never> _compensateDefaultRestore({
+    required String userId,
+    required String? previousDefaultId,
+    required Object originalError,
+  }) async {
+    final mappedOriginal = ErrorMapper.map(originalError);
+    if (previousDefaultId == null) {
+      throw mappedOriginal;
+    }
+    try {
+      await _client
+          .from('addresses')
+          .update(<String, dynamic>{'is_default': true})
+          .eq('id', previousDefaultId)
+          .eq('user_id', userId)
+          .select('id')
+          .single();
+    } catch (restoreError) {
+      final mappedRestore = ErrorMapper.map(restoreError);
+      throw UnexpectedFailure(
+        '${mappedOriginal.message} Additionally, restoring your previous '
+        'default address failed: ${mappedRestore.message}',
+      );
+    }
+    throw mappedOriginal;
   }
 
   @override
@@ -56,22 +98,32 @@ class SupabaseAddressRepository implements AddressRepository {
   @override
   Future<Address> addAddress(AddressDraft draft) async {
     final userId = _requireUserId();
+    final existing = await fetchAddresses();
+    final makeDefault = existing.isEmpty || draft.isDefault;
+    final previousDefaultId = makeDefault
+        ? existing.where((a) => a.isDefault).firstOrNull?.id
+        : null;
+
     try {
-      final existing = await fetchAddresses();
-      final makeDefault = existing.isEmpty || draft.isDefault;
-      if (makeDefault && existing.any((a) => a.isDefault)) {
-        await _clearDefaults(userId);
+      if (previousDefaultId != null) {
+        await _clearDefaultById(userId: userId, addressId: previousDefaultId);
       }
 
       final inserted = await _client
           .from('addresses')
-          .insert(draft.toPayload(userId: userId, isDefaultValue: makeDefault))
+          .insert(
+            draft.toPayload(userId: userId, isDefaultValue: makeDefault),
+          )
           .select(_selectColumns)
           .single();
 
       return Address.fromMap(inserted);
     } catch (error) {
-      throw ErrorMapper.map(error);
+      await _compensateDefaultRestore(
+        userId: userId,
+        previousDefaultId: previousDefaultId,
+        originalError: error,
+      );
     }
   }
 
@@ -81,15 +133,30 @@ class SupabaseAddressRepository implements AddressRepository {
     required AddressDraft draft,
   }) async {
     final userId = _requireUserId();
-    try {
-      if (draft.isDefault) {
-        await _clearDefaults(userId);
+    String? previousDefaultId;
+    if (draft.isDefault) {
+      try {
+        final currentDefault = await _findDefaultAddressId(userId);
+        if (currentDefault != null && currentDefault != addressId) {
+          previousDefaultId = currentDefault;
+        }
+      } catch (error) {
+        throw ErrorMapper.map(error);
       }
+    }
 
-      final payload = draft.toPayload(
-        userId: userId,
-        isDefaultValue: draft.isDefault,
-      )..remove('user_id'); // Keep ownership immutable on update
+    final payload = draft.toPayload(
+      userId: userId,
+      isDefaultValue: draft.isDefault,
+    )..remove('user_id'); // Keep ownership immutable on update
+
+    try {
+      if (previousDefaultId != null) {
+        await _clearDefaultById(
+          userId: userId,
+          addressId: previousDefaultId,
+        );
+      }
 
       final updated = await _client
           .from('addresses')
@@ -101,7 +168,11 @@ class SupabaseAddressRepository implements AddressRepository {
 
       return Address.fromMap(updated);
     } catch (error) {
-      throw ErrorMapper.map(error);
+      await _compensateDefaultRestore(
+        userId: userId,
+        previousDefaultId: previousDefaultId,
+        originalError: error,
+      );
     }
   }
 
@@ -109,21 +180,11 @@ class SupabaseAddressRepository implements AddressRepository {
   Future<void> deleteAddress(String addressId) async {
     final userId = _requireUserId();
     try {
-      final existing = await fetchAddresses();
-      final target = existing.where((a) => a.id == addressId).firstOrNull;
-
       await _client
           .from('addresses')
           .delete()
           .eq('id', addressId)
           .eq('user_id', userId);
-
-      if (target != null && target.isDefault) {
-        final remaining = existing.where((a) => a.id != addressId).toList();
-        if (remaining.isNotEmpty) {
-          await setDefaultAddress(remaining.first.id);
-        }
-      }
     } catch (error) {
       throw ErrorMapper.map(error);
     }
@@ -132,15 +193,32 @@ class SupabaseAddressRepository implements AddressRepository {
   @override
   Future<void> setDefaultAddress(String addressId) async {
     final userId = _requireUserId();
+    final String? previousDefaultId;
     try {
-      await _clearDefaults(userId);
+      previousDefaultId = await _findDefaultAddressId(userId);
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+    if (previousDefaultId == addressId) return;
+
+    try {
+      if (previousDefaultId != null) {
+        await _clearDefaultById(userId: userId, addressId: previousDefaultId);
+      }
+
       await _client
           .from('addresses')
           .update(<String, dynamic>{'is_default': true})
           .eq('id', addressId)
-          .eq('user_id', userId);
+          .eq('user_id', userId)
+          .select(_selectColumns)
+          .single();
     } catch (error) {
-      throw ErrorMapper.map(error);
+      await _compensateDefaultRestore(
+        userId: userId,
+        previousDefaultId: previousDefaultId,
+        originalError: error,
+      );
     }
   }
 }

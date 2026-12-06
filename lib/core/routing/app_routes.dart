@@ -5,6 +5,7 @@ class AppRoutes {
   static const String splash = '/splash';
   static const String login = '/login';
   static const String otp = '/otp';
+  static const String onboardingError = '/onboarding/error';
   static const String onboardingName = '/onboarding/name';
   static const String onboardingAddress = '/onboarding/address';
   static const String home = '/home';

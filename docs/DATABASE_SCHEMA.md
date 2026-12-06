@@ -65,3 +65,7 @@ The Phase 1 PostgreSQL schema establishes **17 application tables** under `publi
   - `refund_pending` -> `refunded`
   - `refunded` -> terminal (no further transitions)
 - **Coupon Validation Scope:** `public.validate_coupon()` validates active status, time window, global usage limit, and minimum order subtotal. First-order and per-user coupon limits are enforced at order creation (Phase 5).
+
+## 6. Deferred Production Improvements
+
+- **Transactional Default-Address RPC:** Phase 2 uses a two-step client update in `SupabaseAddressRepository` to clear `is_default` before setting the new default. Before production launch, replace this with a transactional PostgreSQL RPC (`public.set_default_address(p_address_id uuid)`) using explicit `REVOKE ALL ... FROM PUBLIC, anon, authenticated` and `GRANT EXECUTE ... TO authenticated`.

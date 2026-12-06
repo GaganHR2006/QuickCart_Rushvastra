@@ -6,7 +6,8 @@ import 'google_sign_in_service.dart';
 
 /// Supabase-backed implementation of [AuthRepository].
 ///
-/// Never logs OTPs, tokens, or phone numbers.
+/// Normal logout uses [SignOutScope.local] so other devices' sessions are not
+/// invalidated. Never logs OTPs, tokens, or phone numbers.
 class SupabaseAuthRepository implements AuthRepository {
   SupabaseAuthRepository(this._auth, this._googleSignInService);
 
@@ -61,12 +62,32 @@ class SupabaseAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> signOut() async {
+  Future<SignOutResult> signOut() async {
+    AppException? googleError;
+    AppException? localError;
+
     try {
       await _googleSignInService.signOut();
-      await _auth.signOut();
     } catch (error) {
-      throw ErrorMapper.map(error);
+      googleError = ErrorMapper.map(error);
     }
+
+    try {
+      await _auth.signOut(scope: SignOutScope.local);
+    } catch (error) {
+      localError = ErrorMapper.map(error);
+    }
+
+    if (localError == null &&
+        (_auth.currentSession != null || _auth.currentUser != null)) {
+      localError = const AuthFailure(
+        'Could not clear your local session on this device. Please try again.',
+      );
+    }
+
+    return SignOutResult(
+      googleError: googleError,
+      localError: localError,
+    );
   }
 }

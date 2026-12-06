@@ -12,6 +12,16 @@ class MockGoogleSignInService extends Mock implements GoogleSignInService {}
 
 class FakeAuthResponse extends Fake implements AuthResponse {}
 
+class FakeUser extends Fake implements User {
+  @override
+  String get id => 'user-123';
+}
+
+class FakeSession extends Fake implements Session {
+  @override
+  User get user => FakeUser();
+}
+
 void main() {
   late MockGoTrueClient mockAuth;
   late MockGoogleSignInService mockGoogle;
@@ -20,15 +30,18 @@ void main() {
   setUpAll(() {
     registerFallbackValue(OtpType.sms);
     registerFallbackValue(OAuthProvider.google);
+    registerFallbackValue(SignOutScope.local);
   });
 
   setUp(() {
     mockAuth = MockGoTrueClient();
     mockGoogle = MockGoogleSignInService();
+    when(() => mockAuth.currentSession).thenReturn(null);
+    when(() => mockAuth.currentUser).thenReturn(null);
     repository = SupabaseAuthRepository(mockAuth, mockGoogle);
   });
 
-  group('SupabaseAuthRepository', () {
+  group('SupabaseAuthRepository & ErrorMapper', () {
     test('sendPhoneOtp delegates to GoTrueClient.signInWithOtp', () async {
       when(() => mockAuth.signInWithOtp(phone: '+919876543210'))
           .thenAnswer((_) async {});
@@ -61,7 +74,7 @@ void main() {
       ).called(1);
     });
 
-    test('verifyPhoneOtp maps invalid OTP AuthException to AuthFailure',
+    test('verifyPhoneOtp maps invalid OTP AuthException to InvalidOtpFailure',
         () async {
       when(
         () => mockAuth.verifyOTP(
@@ -76,7 +89,19 @@ void main() {
           e164Phone: '+919876543210',
           token: '000000',
         ),
-        throwsA(isA<AuthFailure>()),
+        throwsA(isA<InvalidOtpFailure>()),
+      );
+    });
+
+    test('ErrorMapper never exposes raw Supabase AuthException messages', () {
+      final mapped = ErrorMapper.map(
+        const AuthException('internal jwt secret mismatch detail'),
+      );
+      expect(mapped, isA<AuthFailure>());
+      expect(mapped.message, isNot(contains('jwt secret')));
+      expect(
+        mapped.message,
+        'Authentication could not be completed. Please try again.',
       );
     });
 
@@ -116,14 +141,60 @@ void main() {
       );
     });
 
-    test('signOut clears both GoogleSignInService and GoTrueClient', () async {
+    test('signOut clears both GoogleSignInService and GoTrueClient using SignOutScope.local',
+        () async {
       when(() => mockGoogle.signOut()).thenAnswer((_) async {});
-      when(() => mockAuth.signOut()).thenAnswer((_) async {});
+      when(() => mockAuth.signOut(scope: SignOutScope.local))
+          .thenAnswer((_) async {});
 
-      await repository.signOut();
+      final result = await repository.signOut();
 
+      expect(result.hasWarnings, isFalse);
+      expect(result.isLocallySignedOut, isTrue);
       verify(() => mockGoogle.signOut()).called(1);
-      verify(() => mockAuth.signOut()).called(1);
+      verify(() => mockAuth.signOut(scope: SignOutScope.local)).called(1);
+      verifyNever(() => mockAuth.signOut(scope: SignOutScope.global));
+    });
+
+    test('signOut still attempts Supabase local signOut when Google signOut throws',
+        () async {
+      when(() => mockGoogle.signOut()).thenThrow(Exception('Google SDK error'));
+      when(() => mockAuth.signOut(scope: SignOutScope.local))
+          .thenAnswer((_) async {});
+
+      final result = await repository.signOut();
+
+      expect(result.googleError, isNotNull);
+      expect(result.localError, isNull);
+      expect(result.hasWarnings, isTrue);
+      expect(result.isLocallySignedOut, isTrue);
+      verify(() => mockAuth.signOut(scope: SignOutScope.local)).called(1);
+    });
+
+    test('signOut captures localError when SignOutScope.local throws', () async {
+      when(() => mockGoogle.signOut()).thenAnswer((_) async {});
+      when(() => mockAuth.signOut(scope: SignOutScope.local))
+          .thenThrow(Exception('Storage failure'));
+
+      final result = await repository.signOut();
+
+      expect(result.localError, isNotNull);
+      expect(result.hasWarnings, isTrue);
+      expect(result.isLocallySignedOut, isFalse);
+    });
+
+    test('signOut sets localError if session or user remains non-null', () async {
+      when(() => mockGoogle.signOut()).thenAnswer((_) async {});
+      when(() => mockAuth.signOut(scope: SignOutScope.local))
+          .thenAnswer((_) async {});
+      when(() => mockAuth.currentSession).thenReturn(FakeSession());
+      when(() => mockAuth.currentUser).thenReturn(FakeUser());
+
+      final result = await repository.signOut();
+
+      expect(result.localError, isNotNull);
+      expect(result.hasWarnings, isTrue);
+      expect(result.isLocallySignedOut, isFalse);
     });
   });
 }

@@ -10,9 +10,24 @@ import 'address_providers.dart';
 class AddressesScreen extends ConsumerWidget {
   const AddressesScreen({super.key});
 
-  Future<void> _setDefault(WidgetRef ref, String addressId) async {
-    await ref.read(addressRepositoryProvider).setDefaultAddress(addressId);
-    ref.invalidate(addressesProvider);
+  Future<void> _setDefault(
+    BuildContext context,
+    WidgetRef ref,
+    String addressId,
+  ) async {
+    try {
+      await ref.read(addressRepositoryProvider).setDefaultAddress(addressId);
+      if (context.mounted) {
+        ref.invalidate(addressesProvider);
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ref.invalidate(addressesProvider);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString())),
+        );
+      }
+    }
   }
 
   Future<void> _deleteAddress(
@@ -39,8 +54,19 @@ class AddressesScreen extends ConsumerWidget {
     );
 
     if (confirmed == true) {
-      await ref.read(addressRepositoryProvider).deleteAddress(address.id);
-      ref.invalidate(addressesProvider);
+      try {
+        await ref.read(addressRepositoryProvider).deleteAddress(address.id);
+        if (context.mounted) {
+          ref.invalidate(addressesProvider);
+        }
+      } catch (error) {
+        if (context.mounted) {
+          ref.invalidate(addressesProvider);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(error.toString())),
+          );
+        }
+      }
     }
   }
 
@@ -80,12 +106,30 @@ class AddressesScreen extends ConsumerWidget {
             );
           }
 
+          final hasDefault = addresses.any((a) => a.isDefault);
+
           return ListView.separated(
             padding: const EdgeInsets.all(AppSpacing.md),
-            itemCount: addresses.length,
+            itemCount: addresses.length + (hasDefault ? 0 : 1),
             separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
             itemBuilder: (context, index) {
-              final address = addresses[index];
+              if (!hasDefault && index == 0) {
+                return Card(
+                  key: const Key('addresses_no_default_banner'),
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Text(
+                      'Choose a default address for deliveries.',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              final address = addresses[hasDefault ? index : index - 1];
               return Card(
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.md),
@@ -127,7 +171,8 @@ class AddressesScreen extends ConsumerWidget {
                       if (!address.isDefault) ...[
                         const SizedBox(height: AppSpacing.sm),
                         TextButton(
-                          onPressed: () => _setDefault(ref, address.id),
+                          key: Key('set_default_${address.id}'),
+                          onPressed: () => _setDefault(context, ref, address.id),
                           child: const Text('Set as Default'),
                         ),
                       ],

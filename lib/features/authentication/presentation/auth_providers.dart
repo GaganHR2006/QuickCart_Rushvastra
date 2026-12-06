@@ -28,12 +28,40 @@ final currentUserProvider = Provider<User?>((ref) {
   return ref.watch(authRepositoryProvider).currentUser;
 });
 
+/// Holds a short, user-readable notice on `/login` (e.g., expired session or
+/// Google sign-out warning).
+class AuthNoticeController extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.listen(authStateProvider, (_, next) {
+      final authState = next.value;
+      if (authState?.event == AuthChangeEvent.signedOut &&
+          authState?.signOutReason == SignOutReason.sessionExpired) {
+        state = 'Your session expired. Please sign in again.';
+      }
+    });
+    return null;
+  }
+
+  void setNotice(String? message) {
+    state = message;
+  }
+
+  void clear() {
+    state = null;
+  }
+}
+
+final authNoticeProvider =
+    NotifierProvider<AuthNoticeController, String?>(AuthNoticeController.new);
+
 /// Manages authentication actions (OTP send/verify, Google sign-in, logout).
 class AuthController extends Notifier<AsyncValue<void>> {
   @override
   AsyncValue<void> build() => const AsyncData(null);
 
   Future<bool> sendPhoneOtp(String e164Phone) async {
+    ref.read(authNoticeProvider.notifier).clear();
     state = const AsyncLoading();
     final result = await AsyncValue.guard(
       () => ref.read(authRepositoryProvider).sendPhoneOtp(e164Phone),
@@ -46,6 +74,7 @@ class AuthController extends Notifier<AsyncValue<void>> {
     required String e164Phone,
     required String token,
   }) async {
+    ref.read(authNoticeProvider.notifier).clear();
     state = const AsyncLoading();
     final result = await AsyncValue.guard(
       () => ref
@@ -57,6 +86,7 @@ class AuthController extends Notifier<AsyncValue<void>> {
   }
 
   Future<bool> signInWithGoogle() async {
+    ref.read(authNoticeProvider.notifier).clear();
     state = const AsyncLoading();
     final result = await AsyncValue.guard(
       () => ref.read(authRepositoryProvider).signInWithGoogle(),
@@ -67,9 +97,21 @@ class AuthController extends Notifier<AsyncValue<void>> {
 
   Future<void> signOut() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(
-      () => ref.read(authRepositoryProvider).signOut(),
-    );
+    try {
+      final result = await ref.read(authRepositoryProvider).signOut();
+      if (!result.isLocallySignedOut) {
+        state = AsyncError(result.localError!, StackTrace.current);
+        return;
+      }
+      if (result.googleError != null) {
+        ref.read(authNoticeProvider.notifier).setNotice(
+              'Signed out of QuickCart. Google account session could not be cleared.',
+            );
+      }
+      state = const AsyncData(null);
+    } catch (error, stackTrace) {
+      state = AsyncError(error, stackTrace);
+    }
   }
 
   void clearError() {

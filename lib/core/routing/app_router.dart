@@ -11,16 +11,23 @@ import '../../features/authentication/presentation/login_screen.dart';
 import '../../features/authentication/presentation/otp_verification_screen.dart';
 import '../../features/authentication/presentation/splash_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/onboarding/presentation/onboarding_error_screen.dart';
 import '../../features/onboarding/presentation/profile_name_screen.dart';
 import '../../features/profile/presentation/profile_providers.dart';
 import 'app_routes.dart';
 
 /// Pure redirect resolver for auth and onboarding guards (unit-testable).
+///
+/// Fetch errors (`hasOnboardingError`) route to `/onboarding/error` so an
+/// existing user is never misrouted into onboarding on a network failure.
 String? resolveAuthRedirect({
   required String location,
   required bool isAuthenticated,
   required bool isOnboardingLoading,
+  required bool hasOnboardingError,
+  required bool hasConfirmedProfile,
   required bool hasCompletedName,
+  required bool hasConfirmedAddresses,
   required bool hasAddresses,
 }) {
   if (!isAuthenticated) {
@@ -30,7 +37,13 @@ String? resolveAuthRedirect({
     return AppRoutes.login;
   }
 
-  if (isOnboardingLoading) {
+  if (hasOnboardingError) {
+    return location == AppRoutes.onboardingError
+        ? null
+        : AppRoutes.onboardingError;
+  }
+
+  if (isOnboardingLoading || !hasConfirmedProfile || !hasConfirmedAddresses) {
     return location == AppRoutes.splash ? null : AppRoutes.splash;
   }
 
@@ -79,18 +92,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final addressesAsync = ref.read(addressesProvider);
 
       final isAuthenticated = user != null;
-      final isOnboardingLoading =
-          isAuthenticated && (profileAsync.isLoading || addressesAsync.isLoading);
+      final isOnboardingLoading = isAuthenticated &&
+          ((profileAsync.isLoading && !profileAsync.hasValue) ||
+              (addressesAsync.isLoading && !addressesAsync.hasValue));
+      final hasMissingProfile =
+          isAuthenticated && profileAsync.hasValue && profileAsync.value == null;
+
+      final hasOnboardingError = isAuthenticated &&
+          ((profileAsync.hasError && !profileAsync.hasValue) ||
+              (addressesAsync.hasError && !addressesAsync.hasValue) ||
+              hasMissingProfile);
+      final hasConfirmedProfile =
+          profileAsync.hasValue && profileAsync.value != null;
       final hasCompletedName =
           profileAsync.value?.hasCompletedName ?? false;
+      final hasConfirmedAddresses = addressesAsync.hasValue;
       final hasAddresses =
-          (addressesAsync.value?.isNotEmpty ?? false);
+          addressesAsync.value?.isNotEmpty ?? false;
 
       return resolveAuthRedirect(
         location: state.matchedLocation,
         isAuthenticated: isAuthenticated,
         isOnboardingLoading: isOnboardingLoading,
+        hasOnboardingError: hasOnboardingError,
+        hasConfirmedProfile: hasConfirmedProfile,
         hasCompletedName: hasCompletedName,
+        hasConfirmedAddresses: hasConfirmedAddresses,
         hasAddresses: hasAddresses,
       );
     },
@@ -109,6 +136,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final phone = state.extra as String? ?? '';
           return OtpVerificationScreen(e164Phone: phone);
         },
+      ),
+      GoRoute(
+        path: AppRoutes.onboardingError,
+        builder: (context, state) => const OnboardingErrorScreen(),
       ),
       GoRoute(
         path: AppRoutes.onboardingName,

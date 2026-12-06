@@ -24,5 +24,5 @@ final addressesProvider = FutureProvider<List<Address>>((ref) async {
 final defaultAddressProvider = Provider<Address?>((ref) {
   final addresses = ref.watch(addressesProvider).value;
   if (addresses == null || addresses.isEmpty) return null;
-  return addresses.where((a) => a.isDefault).firstOrNull ?? addresses.first;
+  return addresses.where((a) => a.isDefault).firstOrNull;
 });

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Typed application failures with user-safe messages (no PII or secrets).
+/// Typed application failures with user-safe messages (no PII or raw SDK details).
 sealed class AppException implements Exception {
   const AppException(this.message);
   final String message;
@@ -15,6 +15,19 @@ sealed class AppException implements Exception {
 
 class AuthFailure extends AppException {
   const AuthFailure(super.message);
+}
+
+class InvalidOtpFailure extends AppException {
+  const InvalidOtpFailure([
+    super.message =
+        'Invalid or expired OTP. Please check the code and try again.',
+  ]);
+}
+
+class PermissionFailure extends AppException {
+  const PermissionFailure([
+    super.message = 'You do not have permission for this action.',
+  ]);
 }
 
 class NetworkFailure extends AppException {
@@ -40,6 +53,7 @@ class UnexpectedFailure extends AppException {
 }
 
 /// Maps SDK and platform exceptions to safe, non-PII user messages.
+/// Never forwards raw Supabase `AuthException.message` strings to the UI.
 class ErrorMapper {
   const ErrorMapper._();
 
@@ -63,12 +77,11 @@ class ErrorMapper {
 
     if (error is AuthException) {
       final msg = error.message.toLowerCase();
-      if (msg.contains('invalid') && msg.contains('otp') ||
+      if ((msg.contains('invalid') && msg.contains('otp')) ||
           msg.contains('token has expired') ||
-          msg.contains('invalid token')) {
-        return const AuthFailure(
-          'Invalid or expired OTP. Please check the code and try again.',
-        );
+          msg.contains('invalid token') ||
+          msg.contains('otp_expired')) {
+        return const InvalidOtpFailure();
       }
       if (msg.contains('rate limit') || msg.contains('too many')) {
         return const AuthFailure(
@@ -87,7 +100,9 @@ class ErrorMapper {
           'Please sign in with that account instead.',
         );
       }
-      return AuthFailure(error.message);
+      return const AuthFailure(
+        'Authentication could not be completed. Please try again.',
+      );
     }
 
     if (error is PostgrestException) {
@@ -101,7 +116,7 @@ class ErrorMapper {
         return const ConflictFailure('A conflicting record already exists.');
       }
       if (error.code == '42501') {
-        return const AuthFailure('You do not have permission for this action.');
+        return const PermissionFailure();
       }
       return const UnexpectedFailure(
         'Unable to save changes right now. Please try again.',

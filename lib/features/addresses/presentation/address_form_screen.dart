@@ -68,7 +68,10 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
         TextEditingController(text: existing?.deliveryInstructions ?? '');
     _latitude = existing?.latitude;
     _longitude = existing?.longitude;
-    _isDefault = existing?.isDefault ?? widget.isOnboarding;
+    final hasNoSavedAddresses =
+        ref.read(addressesProvider).value?.isEmpty ?? false;
+    _isDefault =
+        existing?.isDefault ?? (widget.isOnboarding || hasNoSavedAddresses);
   }
 
   @override
@@ -152,12 +155,14 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
           draft: draft,
         );
       }
+      if (!mounted) return;
       ref.invalidate(addressesProvider);
-      if (!widget.isOnboarding && mounted) {
+      if (!widget.isOnboarding) {
         context.pop();
       }
     } catch (error) {
       if (mounted) {
+        ref.invalidate(addressesProvider);
         setState(() => _errorMessage = error.toString());
       }
     } finally {

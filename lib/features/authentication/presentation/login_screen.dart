@@ -47,6 +47,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
+    final notice = ref.watch(authNoticeProvider);
     final isLoading = authState.isLoading;
     final errorMessage = authState.hasError ? authState.error.toString() : null;
 
@@ -60,6 +61,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (notice != null) ...[
+                  MaterialBanner(
+                    key: const Key('login_notice_banner'),
+                    content: Text(notice),
+                    actions: [
+                      TextButton(
+                        onPressed: () =>
+                            ref.read(authNoticeProvider.notifier).clear(),
+                        child: const Text('Dismiss'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 Text(
                   'Sign in to continue',
                   style: Theme.of(context).textTheme.headlineSmall,

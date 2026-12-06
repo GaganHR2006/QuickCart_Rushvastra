@@ -14,9 +14,19 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(currentProfileProvider).value;
+    final profileAsync = ref.watch(currentProfileProvider);
+    final addressesAsync = ref.watch(addressesProvider);
     final defaultAddress = ref.watch(defaultAddressProvider);
-    final isSigningOut = ref.watch(authControllerProvider).isLoading;
+    final authState = ref.watch(authControllerProvider);
+    final isSigningOut = authState.isLoading;
+
+    ref.listen(authControllerProvider, (_, next) {
+      if (next.hasError && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(next.error.toString())),
+        );
+      }
+    });
 
     return Scaffold(
       appBar: AppBar(
@@ -39,7 +49,7 @@ class HomeScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Welcome, ${profile?.fullName ?? 'Customer'}',
+                'Welcome, ${profileAsync.value?.fullName ?? 'Customer'}',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: AppSpacing.md),
@@ -54,10 +64,34 @@ class HomeScreen extends ConsumerWidget {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        defaultAddress != null
-                            ? '${defaultAddress.label}: ${defaultAddress.formattedSummary}'
-                            : 'No default address selected.',
+                      addressesAsync.when(
+                        loading: () => const LinearProgressIndicator(),
+                        error: (error, _) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(error.toString()),
+                            const SizedBox(height: AppSpacing.xs),
+                            TextButton(
+                              onPressed: () =>
+                                  ref.invalidate(addressesProvider),
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                        data: (addresses) {
+                          if (addresses.isEmpty) {
+                            return const Text('No saved addresses yet.');
+                          }
+                          if (defaultAddress == null) {
+                            return const Text(
+                              'Choose a default address',
+                              key: Key('home_no_default_text'),
+                            );
+                          }
+                          return Text(
+                            '${defaultAddress.label}: ${defaultAddress.formattedSummary}',
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -68,7 +102,13 @@ class HomeScreen extends ConsumerWidget {
                 key: const Key('home_manage_addresses_button'),
                 onPressed: () => context.push(AppRoutes.addresses),
                 icon: const Icon(Icons.location_on_outlined),
-                label: const Text('Manage Addresses'),
+                label: Text(
+                  addressesAsync.hasValue &&
+                          addressesAsync.value!.isNotEmpty &&
+                          defaultAddress == null
+                      ? 'Choose a Default Address'
+                      : 'Manage Addresses',
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
               OutlinedButton.icon(

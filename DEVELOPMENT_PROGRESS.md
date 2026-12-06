@@ -68,3 +68,9 @@
 - `flutter analyze`: **PASSED** — `No issues found! (ran in 20.4s)`
 - `flutter test`: **PASSED** — `All tests passed!` (`20` tests)
 - **Deferred Launch Security Items:** Rate limiting for `validate_coupon`, rate limiting/resource controls for `match_product_embeddings`, and abuse monitoring for authenticated RPCs (documented in `docs/RLS_SECURITY_REVIEW.md`).
+
+### Phase 2 Focused Correction Pass (2026-12-06)
+- **Router & Error Handling:** Added `/onboarding/error` (`OnboardingErrorScreen`) with Retry/Log Out so profile/address fetch errors never misroute existing users into onboarding; added `SignOutReason.sessionExpired` and `AuthFailure` local session cleanup with user-readable `/login` notice.
+- **Logout Reliability:** `SupabaseAuthRepository.signOut()` independently handles Google SDK sign-out and Supabase local sign-out errors. Local session cleanup is attempted even if Google sign-out fails, and the repository verifies that the local Supabase session is cleared.
+- **Address Defaults:** `defaultAddressProvider` strictly returns only `isDefault == true` (never falls back to `addresses.first`); `deleteAddress` no longer silently relabels another address as default; `AddressesScreen` and `HomeScreen` display explicit no-default ("Choose a default address"), loading, empty, and error/retry states; `addressesProvider` refreshes on both success and failure.
+- **Deferred Production Item:** Transactional `set_default_address` database RPC with explicit `REVOKE`/`GRANT` (documented in `docs/DATABASE_SCHEMA.md`).
