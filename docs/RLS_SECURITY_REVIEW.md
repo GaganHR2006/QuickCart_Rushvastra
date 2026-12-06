@@ -70,3 +70,10 @@ Every function in `20261205000004_functions_triggers.sql` explicitly sets `SET s
 - **Local Execution Status:** **PASSED** on local stack (`127.0.0.1:54322`) via `npx supabase start`, `npx supabase db reset`, and `npx supabase test db` (`Files=1, Tests=61, Result: PASS`).
 - **Risk — Deferred Seller Staff Model:** `stores.owner_id` supports single-owner stores; multi-user store staff (`store_members`) and seller product/image write policies are deferred.
 - **Risk — Checkout & Payment Mutations:** Because customers have `SELECT` only on `orders`/`payments`, Phase 5/7 will add transactional server-side RPCs / Edge Functions to create orders and payments.
+
+## 5. Deferred Launch Security Items (Non-Blocking for Prototype Demo)
+
+Before production launch, implement:
+- **Rate limiting for `public.validate_coupon()`** to mitigate automated/repeated coupon-code guessing.
+- **Rate limiting and resource controls for `public.match_product_embeddings()`** to prevent vector-search abuse or CPU exhaustion.
+- **Abuse monitoring & anomaly alerting** across authenticated RPC endpoints.

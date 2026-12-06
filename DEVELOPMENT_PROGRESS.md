@@ -51,3 +51,20 @@
 ### Verification Status
 - **Local Supabase (`127.0.0.1:54322`):** `npx supabase start`, `npx supabase db reset`, and `npx supabase test db` **PASSED** (`Files=1, Tests=76, Result: PASS`).
 - **Remote Supabase:** Not touched (awaiting explicit deployment approval).
+
+---
+
+## Phase 2: Authentication & Profile Foundation
+**Status:** Complete & Verified Locally — Awaiting Explicit User Approval for Phase 3
+
+### Implemented in Phase 2
+- **Core:** `AppConfig` (`--dart-define-from-file`), `AppException` & `ErrorMapper`, neutral `AppTheme` & `AppSpacing`, `Validators` (`+91` phone normalization, OTP, name, PIN code), `appRouterProvider` & `resolveAuthRedirect` (`go_router` auth/onboarding guards).
+- **Authentication:** `SupabaseAuthRepository` & `GoogleSignInService` (`google_sign_in` 7.2.0 `initialize`/`authenticate` + `signInWithIdToken`), `AuthController`, `SplashScreen`, `LoginScreen`, `OtpVerificationScreen` (with 30s resend cooldown).
+- **Profile & Onboarding:** `Profile`, `SupabaseProfileRepository` (updates only `full_name` and `avatar_url`), `ProfileNameScreen`.
+- **Addresses:** `Address`, `AddressDraft`, `SupabaseAddressRepository` (enforces single default address), `LocationService` (`geolocator` optional GPS), `AddressFormScreen`, `AddressesScreen`, `HomeScreen`.
+- **Tests:** 20 unit & widget tests (`validators_test.dart`, `auth_repository_test.dart`, `auth_routing_test.dart`, `login_otp_widget_test.dart`).
+
+### Verification Results (2026-12-06)
+- `flutter analyze`: **PASSED** — `No issues found! (ran in 20.4s)`
+- `flutter test`: **PASSED** — `All tests passed!` (`20` tests)
+- **Deferred Launch Security Items:** Rate limiting for `validate_coupon`, rate limiting/resource controls for `match_product_embeddings`, and abuse monitoring for authenticated RPCs (documented in `docs/RLS_SECURITY_REVIEW.md`).

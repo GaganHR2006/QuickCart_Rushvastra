@@ -46,3 +46,19 @@ Tracked in [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md).
 ## Database Migration Rule (Least Privilege)
 
 Default privileges for `anon`, `authenticated`, and `PUBLIC` have been removed for future objects created by `postgres` in `public`. **Every new table, sequence, or function migration must include explicit `GRANT` statements and RLS policies** (where applicable).
+
+## Phase 2 Run Commands
+
+- **Hosted Dev Runtime:**
+  ```bash
+  flutter run --dart-define-from-file=.env
+  ```
+- **Local Supabase Stack (Android Emulator):**
+  - Set `SUPABASE_URL=http://10.0.2.2:54321` in your local env file (the Android emulator maps `10.0.2.2` to host `127.0.0.1`).
+  - Pass `--dart-define-from-file=.env.local` (never commit `.env` or `.env.local`).
+- **Static Analysis & Automated Tests:**
+  ```bash
+  flutter analyze
+  flutter test
+  npx supabase test db
+  ```
