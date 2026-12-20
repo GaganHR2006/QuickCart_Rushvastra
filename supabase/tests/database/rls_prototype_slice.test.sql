@@ -7,7 +7,7 @@ BEGIN;
 
 SET LOCAL search_path = extensions, public, auth;
 
-SELECT plan(120);
+SELECT plan(158);
 
 -- ---------------------------------------------------------------------------
 -- 1. Schema, RLS, Indexes, Storage Bucket, Default ACLs & Service Role (23 assertions)
@@ -921,6 +921,307 @@ SELECT is(
 );
 
 RESET ROLE;
+
+-- ---------------------------------------------------------------------------
+-- 9. Phase 5 Cart, place_order, cancel_order & expire_pending_orders (31 assertions)
+-- ---------------------------------------------------------------------------
+SELECT is(
+  has_function_privilege('anon', 'public.get_cart_summary(text)', 'EXECUTE'),
+  false,
+  'anon cannot execute get_cart_summary()'
+);
+SELECT is(
+  has_function_privilege('authenticated', 'public.get_cart_summary(text)', 'EXECUTE'),
+  true,
+  'authenticated can execute get_cart_summary()'
+);
+SELECT is(
+  has_function_privilege('anon', 'public.place_order(uuid, text, text)', 'EXECUTE'),
+  false,
+  'anon cannot execute place_order()'
+);
+SELECT is(
+  has_function_privilege('authenticated', 'public.place_order(uuid, text, text)', 'EXECUTE'),
+  true,
+  'authenticated can execute place_order()'
+);
+SELECT is(
+  has_function_privilege('anon', 'public.cancel_order(uuid)', 'EXECUTE'),
+  false,
+  'anon cannot execute cancel_order()'
+);
+SELECT is(
+  has_function_privilege('authenticated', 'public.cancel_order(uuid)', 'EXECUTE'),
+  true,
+  'authenticated can execute cancel_order()'
+);
+SELECT is(
+  has_function_privilege('anon', 'public.expire_pending_orders(interval)', 'EXECUTE'),
+  false,
+  'anon cannot execute expire_pending_orders()'
+);
+SELECT is(
+  has_function_privilege('authenticated', 'public.expire_pending_orders(interval)', 'EXECUTE'),
+  false,
+  'authenticated cannot execute expire_pending_orders()'
+);
+SELECT is(
+  has_function_privilege('service_role', 'public.expire_pending_orders(interval)', 'EXECUTE'),
+  true,
+  'service_role can execute expire_pending_orders()'
+);
+
+SET LOCAL ROLE anon;
+SELECT set_config('request.jwt.claims', '{"role":"anon"}', true);
+SELECT throws_ok($$SELECT public.get_cart_summary(NULL)$$, '42501', NULL, 'anon execution of get_cart_summary fails with 42501');
+SELECT throws_ok($$SELECT * FROM public.place_order('a1000000-0000-4000-8000-000000000001', NULL, 'k1')$$, '42501', NULL, 'anon execution of place_order fails with 42501');
+SELECT throws_ok($$SELECT public.cancel_order('a4000000-0000-4000-8000-000000000001')$$, '42501', NULL, 'anon execution of cancel_order fails with 42501');
+
+RESET ROLE;
+
+-- Setup isolated Phase 5 Customer D, addresses, product/variant/inventory fixtures
+INSERT INTO auth.users (
+  id, instance_id, aud, role, email, encrypted_password,
+  email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+)
+VALUES (
+  'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  '00000000-0000-0000-0000-000000000000',
+  'authenticated', 'authenticated', 'cust-d@quickcart.local',
+  '$2a$10$devseedplaceholderhashdonotuseinprod000000000000000000',
+  now(), '{"provider":"email","providers":["email"]}'::jsonb,
+  '{"full_name":"Customer D"}'::jsonb, now(), now()
+);
+
+INSERT INTO public.addresses (
+  id, user_id, label, recipient_name, phone, house_details, street, locality,
+  city, state, postal_code, latitude, longitude, is_default
+)
+VALUES
+  (
+    'd1000000-0000-4000-8000-000000000001',
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    'Home', 'Customer D', '+919000000099', 'No 10', 'MG Road', 'MG Road',
+    'Bengaluru', 'Karnataka', '560001', 12.9756, 77.6066, true
+  ),
+  (
+    'd1000000-0000-4000-8000-000000000002',
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    'Work', 'Customer D', '+919000000099', 'No 11', 'MG Road', 'MG Road',
+    'Bengaluru', 'Karnataka', '560001', NULL, NULL, false
+  ),
+  (
+    'd1000000-0000-4000-8ddd-000000000003',
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    'Other', 'Customer D', '+919000000099', 'No 12', 'Airport Rd', 'Devanahalli',
+    'Bengaluru', 'Karnataka', '562110', 13.1986, 77.7066, false
+  );
+
+INSERT INTO public.products (id, category_id, name, slug, brand, description, base_price_paise, is_active)
+VALUES
+  (
+    '30000000-0000-4000-8000-000000009101',
+    '20000000-0000-4000-8000-000000000001',
+    'Phase5 Test Tee', 'phase5-test-tee', 'TestBrand', 'Phase 5 test product', 50000, true
+  ),
+  (
+    '30000000-0000-4000-8000-000000009102',
+    '20000000-0000-4000-8000-000000000001',
+    'Phase5 Inactive Tee', 'phase5-inactive-tee', 'TestBrand', 'Inactive product', 50000, false
+  );
+
+INSERT INTO public.product_variants (id, product_id, sku, title, size, color, price_paise, mrp_paise, is_active)
+VALUES
+  ('31000000-0000-4000-8000-000000009101', '30000000-0000-4000-8000-000000009101', 'SKU-P5-ACTIVE', 'Black / M', 'M', 'Black', 50000, 65000, true),
+  ('31000000-0000-4000-8000-000000009102', '30000000-0000-4000-8000-000000009102', 'SKU-P5-INACT', 'Black / M', 'M', 'Black', 50000, 65000, true);
+
+INSERT INTO public.inventory (id, store_id, product_id, variant_id, stock_quantity, reserved_quantity, store_price_paise, is_available)
+VALUES
+  ('32000000-0000-4000-8000-000000009101', '10000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000009101', '31000000-0000-4000-8000-000000009101', 2, 0, 55000, true),
+  ('32000000-0000-4000-8000-000000009102', '10000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000009102', '31000000-0000-4000-8000-000000009102', 5, 0, NULL, true);
+
+INSERT INTO public.carts (id, user_id, store_id)
+VALUES ('d2000000-0000-4000-8000-000000000001', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', '10000000-0000-4000-8000-000000000001');
+
+INSERT INTO public.cart_items (id, cart_id, store_id, product_id, variant_id, quantity)
+VALUES ('d3000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000009101', '31000000-0000-4000-8000-000000009101', 1);
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","role":"authenticated"}', true);
+
+SELECT throws_ok($$SELECT public.expire_pending_orders('15 minutes'::interval)$$, '42501', NULL, 'authenticated cannot execute expire_pending_orders()');
+
+SELECT is(
+  (public.get_cart_summary('WELCOME100') ->> 'total_paise')::bigint,
+  49000::bigint,
+  'get_cart_summary computes server store_price_paise (55000) + delivery (4000) - WELCOME100 (10000) = 49000'
+);
+
+SELECT throws_ok(
+  $$SELECT * FROM public.place_order('d1000000-0000-4000-8000-000000000002', NULL, 'idem-nocoord')$$,
+  '22023', NULL, 'place_order rejects address without coordinates'
+);
+SELECT throws_ok(
+  $$SELECT * FROM public.place_order('d1000000-0000-4000-8ddd-000000000003', NULL, 'idem-far')$$,
+  '22023', NULL, 'place_order rejects address outside store delivery radius'
+);
+SELECT throws_ok(
+  $$SELECT * FROM public.place_order('a1000000-0000-4000-8000-000000000001', NULL, 'idem-other-addr')$$,
+  '42501', NULL, 'place_order rejects another user address'
+);
+
+-- Stock shortage
+UPDATE public.cart_items SET quantity = 5 WHERE id = 'd3000000-0000-4000-8000-000000000001';
+SELECT throws_ok(
+  $$SELECT * FROM public.place_order('d1000000-0000-4000-8000-000000000001', NULL, 'idem-shortage')$$,
+  '22023', NULL, 'place_order rejects insufficient stock'
+);
+UPDATE public.cart_items SET quantity = 1 WHERE id = 'd3000000-0000-4000-8000-000000000001';
+
+-- Cart with mismatched store item
+UPDATE public.cart_items SET store_id = '10000000-0000-4000-8000-000000000002' WHERE id = 'd3000000-0000-4000-8000-000000000001';
+SELECT throws_ok(
+  $$SELECT * FROM public.place_order('d1000000-0000-4000-8000-000000000001', NULL, 'idem-bad-store')$$,
+  '22023', NULL, 'place_order rejects cart line from different store than carts.store_id'
+);
+UPDATE public.cart_items SET store_id = '10000000-0000-4000-8000-000000000001' WHERE id = 'd3000000-0000-4000-8000-000000000001';
+
+-- Cart with inactive product
+UPDATE public.cart_items
+SET product_id = '30000000-0000-4000-8000-000000009102',
+    variant_id = '31000000-0000-4000-8000-000000009102'
+WHERE id = 'd3000000-0000-4000-8000-000000000001';
+SELECT throws_ok(
+  $$SELECT * FROM public.place_order('d1000000-0000-4000-8000-000000000001', NULL, 'idem-inactive')$$,
+  '22023', NULL, 'place_order rejects inactive product'
+);
+UPDATE public.cart_items
+SET product_id = '30000000-0000-4000-8000-000000009101',
+    variant_id = '31000000-0000-4000-8000-000000009101'
+WHERE id = 'd3000000-0000-4000-8000-000000000001';
+
+-- Server price wins when inventory.store_price_paise changes between cart view and place_order
+RESET ROLE;
+UPDATE public.inventory SET store_price_paise = 60000 WHERE id = '32000000-0000-4000-8000-000000009101';
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","role":"authenticated"}', true);
+
+SELECT is(
+  (SELECT o.total_paise FROM public.place_order('d1000000-0000-4000-8000-000000000001', 'WELCOME100', 'idem-d-001') AS o),
+  54000::bigint,
+  'place_order uses updated server price (60000 + 4000 - 10000 = 54000)'
+);
+
+-- Idempotency retry returns exact same order without creating a second one
+SELECT is(
+  (SELECT count(*)::integer FROM public.orders WHERE user_id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'),
+  1,
+  'idempotency: retry check starts with 1 order'
+);
+SELECT is(
+  (SELECT o.order_id FROM public.place_order('d1000000-0000-4000-8000-000000000001', 'WELCOME100', 'idem-d-001') AS o),
+  (SELECT id FROM public.orders WHERE user_id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' AND idempotency_key = 'idem-d-001'),
+  'idempotency: calling place_order twice with same key returns same order_id'
+);
+
+RESET ROLE;
+SELECT is((SELECT reserved_quantity FROM public.inventory WHERE id = '32000000-0000-4000-8000-000000009101'), 1, 'place_order reserved 1 unit of inventory');
+SELECT is((SELECT used_count FROM public.coupons WHERE code = 'WELCOME100'), 1, 'place_order incremented WELCOME100 used_count to 1');
+
+-- WELCOME100 rejected on second order while first is pending
+INSERT INTO public.cart_items (id, cart_id, store_id, product_id, variant_id, quantity)
+VALUES ('d3000000-0000-4000-8000-000000000002', 'd2000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000009101', '31000000-0000-4000-8000-000000009101', 1);
+UPDATE public.carts SET store_id = '10000000-0000-4000-8000-000000000001' WHERE id = 'd2000000-0000-4000-8000-000000000001';
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","role":"authenticated"}', true);
+SELECT throws_ok(
+  $$SELECT * FROM public.place_order('d1000000-0000-4000-8000-000000000001', 'WELCOME100', 'idem-d-002')$$,
+  '22023', NULL, 'WELCOME100 rejected on second order while first is active'
+);
+
+-- Another user cannot cancel Customer D's order, and Customer D cannot cancel a confirmed order (Customer A's order a4...001 is confirmed)
+SELECT throws_ok(
+  $$SELECT public.cancel_order('a4000000-0000-4000-8000-000000000001')$$,
+  '42501', NULL, 'cancel_order rejects cancelling another user order'
+);
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","role":"authenticated"}', true);
+SELECT throws_ok(
+  $$SELECT public.cancel_order('a4000000-0000-4000-8000-000000000001')$$,
+  '22023', NULL, 'cancel_order rejects confirmed (non-pending) order'
+);
+
+-- Customer D cancels own pending order -> releases stock & coupon
+SELECT set_config('request.jwt.claims', '{"sub":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","role":"authenticated"}', true);
+SELECT lives_ok(
+  $$SELECT public.cancel_order((SELECT id FROM public.orders WHERE user_id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' AND idempotency_key = 'idem-d-001'))$$,
+  'cancel_order succeeds for owner on pending order'
+);
+
+RESET ROLE;
+SELECT is((SELECT reserved_quantity FROM public.inventory WHERE id = '32000000-0000-4000-8000-000000009101'), 0, 'cancel_order released reserved_quantity back to 0');
+SELECT is((SELECT used_count FROM public.coupons WHERE code = 'WELCOME100'), 0, 'cancel_order decremented WELCOME100 used_count back to 0');
+
+-- Retrying place_order with same idempotency key after cancel_order returns cancelled order
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","role":"authenticated"}', true);
+SELECT is(
+  (SELECT o.status FROM public.place_order('d1000000-0000-4000-8000-000000000001', 'WELCOME100', 'idem-d-001') AS o),
+  'cancelled',
+  'place_order retry with same idempotency key after cancel_order returns the cancelled order'
+);
+
+-- WELCOME100 is allowed again with a new idempotency key after the first order was cancelled
+SELECT is(
+  (SELECT o.status FROM public.place_order('d1000000-0000-4000-8000-000000000001', 'WELCOME100', 'idem-d-003') AS o),
+  'pending',
+  'WELCOME100 is allowed again after previous order was cancelled'
+);
+
+-- Sequential oversell test (remaining stock is now 1 out of 2): first succeeds, second fails
+RESET ROLE;
+INSERT INTO public.cart_items (id, cart_id, store_id, product_id, variant_id, quantity)
+VALUES ('d3000000-0000-4000-8000-000000000003', 'd2000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000009101', '31000000-0000-4000-8000-000000009101', 1);
+UPDATE public.carts SET store_id = '10000000-0000-4000-8000-000000000001' WHERE id = 'd2000000-0000-4000-8000-000000000001';
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","role":"authenticated"}', true);
+SELECT is(
+  (SELECT o.status FROM public.place_order('d1000000-0000-4000-8000-000000000001', NULL, 'idem-d-seq-1') AS o),
+  'pending',
+  'sequential oversell test: first order consumes last available unit'
+);
+
+RESET ROLE;
+INSERT INTO public.cart_items (id, cart_id, store_id, product_id, variant_id, quantity)
+VALUES ('d3000000-0000-4000-8000-000000000004', 'd2000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000009101', '31000000-0000-4000-8000-000000009101', 1);
+UPDATE public.carts SET store_id = '10000000-0000-4000-8000-000000000001' WHERE id = 'd2000000-0000-4000-8000-000000000001';
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","role":"authenticated"}', true);
+SELECT throws_ok(
+  $$SELECT * FROM public.place_order('d1000000-0000-4000-8000-000000000001', NULL, 'idem-d-seq-2')$$,
+  '22023', NULL, 'sequential oversell test: second order fails once stock is exhausted'
+);
+
+-- expire_pending_orders() cancels stale pending orders and restores stock/coupon
+RESET ROLE;
+UPDATE public.orders
+SET placed_at = now() - interval '30 minutes'
+WHERE user_id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+  AND idempotency_key IN ('idem-d-003', 'idem-d-seq-1');
+
+SET LOCAL ROLE service_role;
+SELECT ok(
+  (SELECT public.expire_pending_orders('15 minutes'::interval) >= 2),
+  'service_role expire_pending_orders cancels stale pending orders'
+);
+
+RESET ROLE;
+SELECT is((SELECT reserved_quantity FROM public.inventory WHERE id = '32000000-0000-4000-8000-000000009101'), 0, 'expire_pending_orders restored reserved_quantity to 0');
+SELECT is((SELECT used_count FROM public.coupons WHERE code = 'WELCOME100'), 0, 'expire_pending_orders restored WELCOME100 used_count to 0');
 
 SELECT * FROM finish();
 ROLLBACK;

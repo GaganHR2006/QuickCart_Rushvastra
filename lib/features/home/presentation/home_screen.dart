@@ -7,6 +7,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../addresses/domain/address.dart';
 import '../../addresses/presentation/address_providers.dart';
 import '../../authentication/presentation/auth_providers.dart';
+import '../../cart/presentation/cart_providers.dart';
+import '../../cart/presentation/cart_screen.dart';
 import '../../categories/domain/category.dart';
 import '../../products/domain/product.dart';
 import '../../products/presentation/catalog_providers.dart';
@@ -30,6 +32,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final isSigningOut = authState.isLoading;
+    final cartCount = ref.watch(cartItemCountProvider);
 
     ref.listen(authControllerProvider, (_, next) {
       if (next.hasError && context.mounted) {
@@ -45,13 +48,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       2 => const _PlaceholderTab(
           icon: Icons.receipt_long_outlined,
           title: 'Orders',
-          subtitle: 'Order history and live tracking arrive in Phase 5.',
+          subtitle: 'Order history and live tracking arrive next.',
         ),
-      _ => const _PlaceholderTab(
-          icon: Icons.shopping_cart_outlined,
-          title: 'Cart',
-          subtitle: 'Cart and checkout arrive in Phase 4.',
-        ),
+      _ => const CartView(),
     };
 
     return Scaffold(
@@ -60,25 +59,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         key: const Key('home_bottom_nav'),
         selectedIndex: _selectedTab,
         onDestinationSelected: (index) => setState(() => _selectedTab = index),
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home),
             label: 'Home',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.grid_view_outlined),
             selectedIcon: Icon(Icons.grid_view_rounded),
             label: 'Categories',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.receipt_long_outlined),
             selectedIcon: Icon(Icons.receipt_long),
             label: 'Orders',
           ),
           NavigationDestination(
-            icon: Icon(Icons.shopping_cart_outlined),
-            selectedIcon: Icon(Icons.shopping_cart),
+            icon: Badge.count(
+              key: const Key('cart_tab_badge'),
+              count: cartCount,
+              isLabelVisible: cartCount > 0,
+              child: const Icon(Icons.shopping_cart_outlined),
+            ),
+            selectedIcon: Badge.count(
+              count: cartCount,
+              isLabelVisible: cartCount > 0,
+              child: const Icon(Icons.shopping_cart),
+            ),
             label: 'Cart',
           ),
         ],

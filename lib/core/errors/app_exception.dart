@@ -46,6 +46,18 @@ class ConflictFailure extends AppException {
   const ConflictFailure(super.message);
 }
 
+class CartStoreConflictException extends AppException {
+  const CartStoreConflictException({
+    required this.existingStoreId,
+    required this.requestedStoreId,
+  }) : super(
+          'Your cart has items from another store. Start a new cart to add this item?',
+        );
+
+  final String existingStoreId;
+  final String requestedStoreId;
+}
+
 class CancelledFailure extends AppException {
   const CancelledFailure([super.message = 'Action was cancelled.']);
 }
@@ -121,6 +133,9 @@ class ErrorMapper {
       }
       if (error.code == '42501') {
         return const PermissionFailure();
+      }
+      if (error.code == '22023' && error.message.trim().isNotEmpty) {
+        return ValidationFailure(error.message.trim());
       }
       return const UnexpectedFailure(
         'Unable to save changes right now. Please try again.',

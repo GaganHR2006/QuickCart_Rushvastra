@@ -64,7 +64,8 @@ The Phase 1 PostgreSQL schema establishes **17 application tables** under `publi
   - `cancelled` -> `refund_pending`, `refunded`
   - `refund_pending` -> `refunded`
   - `refunded` -> terminal (no further transitions)
-- **Coupon Validation Scope:** `public.validate_coupon()` validates active status, time window, global usage limit, and minimum order subtotal. First-order and per-user coupon limits are enforced at order creation (Phase 5).
+- **Coupon Validation Scope:** `public.validate_coupon()` validates active status, time window, global usage limit, and minimum order subtotal. First-order (`WELCOME100`) and per-user coupon limits are enforced at order creation (`public.place_order()`) and previewed in `public.get_cart_summary(p_coupon_code)`.
+- **Order Idempotency & Cancellation:** `public.place_order(p_address_id, p_coupon_code, p_idempotency_key)` enforces uniqueness per `(user_id, idempotency_key)`. Retrying `place_order` with the **same** `p_idempotency_key` after `cancel_order` returns the existing `cancelled` order rather than creating a second order; clients must rotate to a fresh idempotency key after any cancellation or cart change.
 
 ## 6. Deferred Production Improvements
 

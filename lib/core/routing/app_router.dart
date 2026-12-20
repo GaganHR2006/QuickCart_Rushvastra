@@ -11,9 +11,12 @@ import '../../features/authentication/presentation/login_screen.dart';
 import '../../features/authentication/presentation/otp_verification_screen.dart';
 import '../../features/authentication/presentation/splash_screen.dart';
 import '../../features/categories/presentation/categories_screen.dart';
+import '../../features/cart/domain/cart_models.dart';
+import '../../features/cart/presentation/cart_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/onboarding/presentation/onboarding_error_screen.dart';
 import '../../features/onboarding/presentation/profile_name_screen.dart';
+import '../../features/orders/presentation/order_summary_screen.dart';
 import '../../features/products/presentation/product_detail_screen.dart';
 import '../../features/products/presentation/search_screen.dart';
 import '../../features/profile/presentation/profile_providers.dart';
@@ -178,6 +181,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.visualSearchResults,
         builder: (context, state) => const VisualSearchResultsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.cart,
+        builder: (context, state) => const CartScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.orderSummary,
+        builder: (context, state) {
+          final order = state.extra as PlacedOrderResult?;
+          if (order == null) {
+            return const HomeScreen();
+          }
+          return OrderSummaryScreen(order: order);
+        },
       ),
       GoRoute(
         path: AppRoutes.productDetail,

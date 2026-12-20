@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/errors/app_exception.dart';
+import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../cart/presentation/cart_providers.dart';
 import '../domain/product.dart';
 import 'catalog_providers.dart';
 
@@ -26,11 +29,88 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   int _imagePage = 0;
   String? _selectedVariantId;
   bool _wishlisted = false;
+  bool _addingToCart = false;
 
   @override
   void dispose() {
     _pageController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleAddToCart({
+    required String storeId,
+    required String productId,
+    required String variantId,
+  }) async {
+    setState(() => _addingToCart = true);
+    try {
+      await ref.read(cartControllerProvider.notifier).addItem(
+            storeId: storeId,
+            productId: productId,
+            variantId: variantId,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Added to cart'),
+          action: SnackBarAction(
+            label: 'View Cart',
+            onPressed: () => context.push(AppRoutes.cart),
+          ),
+        ),
+      );
+    } on CartStoreConflictException {
+      if (!mounted) return;
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const Key('cart_store_conflict_dialog'),
+          title: const Text('Start a new cart?'),
+          content: const Text(
+            'Your cart already contains items from another store. '
+            'Starting a new cart will replace those items.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              key: const Key('cart_start_new_button'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Start New Cart'),
+            ),
+          ],
+        ),
+      );
+      if (replace == true && mounted) {
+        await ref.read(cartControllerProvider.notifier).addItem(
+              storeId: storeId,
+              productId: productId,
+              variantId: variantId,
+              replaceCart: true,
+            );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Started a new cart and added item'),
+            action: SnackBarAction(
+              label: 'View Cart',
+              onPressed: () => context.push(AppRoutes.cart),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _addingToCart = false);
+      }
+    }
   }
 
   ProductVariant? _resolveSelectedVariant(Product product) {
@@ -383,6 +463,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                         if (selectedAvailability?.fulfillingStoreName != null)
                           Text(
                             selectedAvailability!.fulfillingStoreName!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.mutedText,
@@ -390,6 +472,33 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                           ),
                       ],
                     ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  ElevatedButton(
+                    key: const Key('product_detail_add_to_cart_button'),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(132, 44),
+                    ),
+                    onPressed: (_addingToCart ||
+                            !isInStock ||
+                            selectedVariant == null ||
+                            selectedAvailability?.fulfillingStoreId == null)
+                        ? null
+                        : () => _handleAddToCart(
+                              storeId: selectedAvailability!.fulfillingStoreId!,
+                              productId: product.id,
+                              variantId: selectedVariant.id,
+                            ),
+                    child: _addingToCart
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text('Add to Cart'),
                   ),
                 ],
               ),
