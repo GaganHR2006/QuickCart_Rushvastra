@@ -17,6 +17,8 @@ import '../../features/onboarding/presentation/profile_name_screen.dart';
 import '../../features/products/presentation/product_detail_screen.dart';
 import '../../features/products/presentation/search_screen.dart';
 import '../../features/profile/presentation/profile_providers.dart';
+import '../../features/visual_search/presentation/visual_search_questions_screen.dart';
+import '../../features/visual_search/presentation/visual_search_results_screen.dart';
 import 'app_routes.dart';
 
 /// Pure redirect resolver for auth and onboarding guards (unit-testable).
@@ -168,6 +170,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.search,
         builder: (context, state) => const SearchScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.visualSearchQuestions,
+        builder: (context, state) => const VisualSearchQuestionsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.visualSearchResults,
+        builder: (context, state) => const VisualSearchResultsScreen(),
       ),
       GoRoute(
         path: AppRoutes.productDetail,

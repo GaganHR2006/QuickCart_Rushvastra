@@ -4,6 +4,10 @@
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>QuickCart uses your location optionally to pre-fill delivery coordinates.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>QuickCart uses the camera so you can take a product photo for visual search.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>QuickCart accesses your photo library so you can select a product photo for visual search.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

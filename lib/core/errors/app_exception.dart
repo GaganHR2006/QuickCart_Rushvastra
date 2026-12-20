@@ -30,6 +30,10 @@ class PermissionFailure extends AppException {
   ]);
 }
 
+class MediaPermissionFailure extends AppException {
+  const MediaPermissionFailure(super.message);
+}
+
 class NetworkFailure extends AppException {
   const NetworkFailure(super.message);
 }

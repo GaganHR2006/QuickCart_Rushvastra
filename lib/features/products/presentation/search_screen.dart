@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../visual_search/presentation/visual_search_sheet.dart';
 import '../domain/product.dart';
 import 'catalog_providers.dart';
 import 'widgets/product_card.dart';
@@ -101,14 +102,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       },
                       icon: const Icon(Icons.close),
                     ),
-                  const Padding(
-                    padding: EdgeInsets.only(right: 10),
-                    child: Tooltip(
-                      message: 'Visual search coming soon',
-                      child: Icon(
-                        Icons.camera_alt_outlined,
-                        color: AppColors.mutedText,
-                      ),
+                  IconButton(
+                    key: const Key('search_camera_button'),
+                    tooltip: 'Visual search',
+                    onPressed: () => showVisualSearchSourceSheet(context, ref),
+                    icon: const Icon(
+                      Icons.camera_alt_outlined,
+                      color: AppColors.primary,
                     ),
                   ),
                 ],

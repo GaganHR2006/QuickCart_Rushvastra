@@ -11,6 +11,8 @@ class AppRoutes {
   static const String home = '/home';
   static const String categories = '/categories';
   static const String search = '/search';
+  static const String visualSearchQuestions = '/visual-search/questions';
+  static const String visualSearchResults = '/visual-search/results';
   static const String productDetail = '/products/:id';
   static const String addresses = '/addresses';
   static const String addressNew = '/addresses/new';

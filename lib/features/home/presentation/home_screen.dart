@@ -12,6 +12,7 @@ import '../../products/domain/product.dart';
 import '../../products/presentation/catalog_providers.dart';
 import '../../products/presentation/widgets/product_card.dart';
 import '../../profile/presentation/profile_providers.dart';
+import '../../visual_search/presentation/visual_search_sheet.dart';
 
 /// Phase 3 Home shell with address availability, categories, popular picks,
 /// curated Gifts/Festival sections, and 4-tab navigation (Orders/Cart placeholders).
@@ -171,6 +172,7 @@ class _HomeCatalogTab extends ConsumerWidget {
                 const SizedBox(height: AppSpacing.md),
                 _SearchBarCard(
                   onTap: () => context.push(AppRoutes.search),
+                  onCameraTap: () => showVisualSearchSourceSheet(context, ref),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 _SectionHeader(
@@ -503,9 +505,13 @@ class _BannerShell extends StatelessWidget {
 }
 
 class _SearchBarCard extends StatelessWidget {
-  const _SearchBarCard({required this.onTap});
+  const _SearchBarCard({
+    required this.onTap,
+    required this.onCameraTap,
+  });
 
   final VoidCallback onTap;
+  final VoidCallback onCameraTap;
 
   @override
   Widget build(BuildContext context) {
@@ -514,7 +520,7 @@ class _SearchBarCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppTheme.radius),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.only(left: 12, right: 4, top: 4, bottom: 4),
         decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(AppTheme.radius),
@@ -530,30 +536,13 @@ class _SearchBarCard extends StatelessWidget {
                 style: TextStyle(color: AppColors.mutedText, fontSize: 15),
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.softSurface,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.camera_alt_outlined,
-                    size: 16,
-                    color: AppColors.mutedText,
-                  ),
-                  SizedBox(width: 4),
-                  Text(
-                    'Soon',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.mutedText,
-                    ),
-                  ),
-                ],
+            IconButton(
+              key: const Key('home_camera_button'),
+              tooltip: 'Visual search',
+              onPressed: onCameraTap,
+              icon: const Icon(
+                Icons.camera_alt_outlined,
+                color: AppColors.primary,
               ),
             ),
           ],
