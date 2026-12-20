@@ -7,7 +7,7 @@ BEGIN;
 
 SET LOCAL search_path = extensions, public, auth;
 
-SELECT plan(95);
+SELECT plan(120);
 
 -- ---------------------------------------------------------------------------
 -- 1. Schema, RLS, Indexes, Storage Bucket, Default ACLs & Service Role (23 assertions)
@@ -660,6 +660,265 @@ SELECT * FROM (
       extensions.skip('public.rls_auto_enable() and ensure_rls are hosted-only platform objects not present in local image', 4)
   END
 ) AS rls_auto_enable_checks;
+
+RESET ROLE;
+
+-- ---------------------------------------------------------------------------
+-- 8. Phase 3 search_catalog_products() & product-images Storage Tests (16 assertions)
+-- ---------------------------------------------------------------------------
+SELECT is(
+  has_function_privilege('anon', 'public.search_catalog_products(text, integer)', 'EXECUTE'),
+  false,
+  'anon does not have EXECUTE privilege on search_catalog_products()'
+);
+
+SELECT is(
+  has_function_privilege('authenticated', 'public.search_catalog_products(text, integer)', 'EXECUTE'),
+  true,
+  'authenticated has EXECUTE privilege on search_catalog_products()'
+);
+
+SELECT is(
+  has_function_privilege('service_role', 'public.search_catalog_products(text, integer)', 'EXECUTE'),
+  true,
+  'service_role has EXECUTE privilege on search_catalog_products()'
+);
+
+SELECT is(
+  (SELECT public FROM storage.buckets WHERE id = 'product-images'),
+  true,
+  'product-images storage bucket exists and is public'
+);
+
+SELECT is(
+  EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_policies
+    WHERE schemaname = 'storage'
+      AND tablename = 'objects'
+      AND policyname = 'product_images_objects_select_public'
+  ),
+  false,
+  'product_images_objects_select_public policy is removed from storage.objects'
+);
+
+-- Seed deterministic search test fixtures inside the rolled-back test txn
+INSERT INTO public.products (id, category_id, name, slug, brand, description, base_price_paise, is_active)
+VALUES
+  (
+    '30000000-0000-4000-8000-000000009001',
+    '20000000-0000-4000-8000-000000000001',
+    'Lotus Brass Diya',
+    'test-lotus-brass-diya',
+    'TestBrand',
+    'Handcrafted festive brass diya lamp',
+    49900,
+    true
+  ),
+  (
+    '30000000-0000-4000-8000-000000009002',
+    '20000000-0000-4000-8000-000000000001',
+    'Lotus Brass Bowl',
+    'test-lotus-brass-bowl',
+    'TestBrand',
+    'Decorative metalware bowl',
+    59900,
+    true
+  ),
+  (
+    '30000000-0000-4000-8000-000000009003',
+    '20000000-0000-4000-8000-000000000001',
+    'Inactive Lotus Diya',
+    'test-inactive-lotus-diya',
+    'TestBrand',
+    'Should never be returned',
+    49900,
+    false
+  );
+
+INSERT INTO public.products (category_id, name, slug, brand, description, base_price_paise, is_active)
+SELECT
+  '20000000-0000-4000-8000-000000000001',
+  'SearchLimitItem ' || g,
+  'test-search-limit-item-' || g,
+  'TestBrand',
+  'SearchLimitToken product for limit bounds testing',
+  19900,
+  true
+FROM generate_series(1, 105) AS g;
+
+SET LOCAL ROLE anon;
+SELECT set_config('request.jwt.claims', '{"role":"anon"}', true);
+
+SELECT throws_ok(
+  $$SELECT * FROM public.search_catalog_products('Lotus Brass Diya', 10)$$,
+  '42501',
+  NULL,
+  'anon cannot execute search_catalog_products()'
+);
+
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
+
+SELECT ok(
+  (SELECT count(*) >= 1 FROM public.search_catalog_products('Lotus Brass Diya', 10)),
+  'service_role can execute search_catalog_products()'
+);
+
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+
+SELECT is(
+  (SELECT count(*)::integer FROM public.search_catalog_products('   ', 10)),
+  0,
+  'empty/whitespace search query returns zero results'
+);
+
+SELECT is(
+  (SELECT product_id FROM public.search_catalog_products('Lotus Brass Diya', 10) LIMIT 1),
+  '30000000-0000-4000-8000-000000009001'::uuid,
+  'exact match ranks first with highest relevance'
+);
+
+SELECT ok(
+  (
+    SELECT r1.relevance_score > r2.relevance_score
+    FROM public.search_catalog_products('festive diya', 10) r1
+    CROSS JOIN (
+      SELECT coalesce(
+        (SELECT relevance_score FROM public.search_catalog_products('festive diya', 10)
+         WHERE product_id = '30000000-0000-4000-8000-000000009002'::uuid),
+        0.0
+      ) AS relevance_score
+    ) r2
+    WHERE r1.product_id = '30000000-0000-4000-8000-000000009001'::uuid
+  ),
+  'full-text match ranks above weaker fuzzy match'
+);
+
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM public.search_catalog_products('Lotuss Brss Diya', 10)
+    WHERE product_id = '30000000-0000-4000-8000-000000009001'::uuid
+  ),
+  'typo-tolerant trigram query returns expected active product'
+);
+
+SELECT is(
+  EXISTS (
+    SELECT 1
+    FROM public.search_catalog_products('Inactive Lotus Diya', 10)
+    WHERE product_id = '30000000-0000-4000-8000-000000009003'::uuid
+  ),
+  false,
+  'inactive products are excluded from search_catalog_products()'
+);
+
+SELECT is(
+  (SELECT count(*)::integer FROM public.search_catalog_products('SearchLimitToken', NULL)),
+  20,
+  'NULL p_limit defaults to 20 results'
+);
+
+SELECT is(
+  (SELECT count(*)::integer FROM public.search_catalog_products('SearchLimitToken', 0)),
+  1,
+  'p_limit = 0 is clamped to 1 result'
+);
+
+SELECT is(
+  (SELECT count(*)::integer FROM public.search_catalog_products('SearchLimitToken', 500)),
+  100,
+  'p_limit > 100 is clamped to 100 results'
+);
+
+SELECT throws_ok(
+  $$SELECT * FROM public.search_catalog_products(repeat('a', 121), 10)$$,
+  '22023',
+  NULL,
+  'search query longer than 120 characters raises 22023'
+);
+
+SET LOCAL pg_trgm.similarity_threshold = 0.99;
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM public.search_catalog_products('Lotuss Brss Diya', 10)
+    WHERE product_id = '30000000-0000-4000-8000-000000009001'::uuid
+  ),
+  'search_catalog_products enforces consistent 0.3 word similarity threshold'
+);
+
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM public.search_catalog_products('shi', 20) s
+    JOIN public.products p ON p.id = s.product_id
+    WHERE p.category_id = '20000000-0000-4000-8000-000000000002'::uuid
+  ),
+  'prefix query "shi" returns shirt products'
+);
+
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM public.search_catalog_products('shirt', 20) s
+    JOIN public.products p ON p.id = s.product_id
+    WHERE p.category_id = '20000000-0000-4000-8000-000000000002'::uuid
+  ),
+  'whole-word query "shirt" returns shirt products'
+);
+
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM public.search_catalog_products('shrit', 20) s
+    JOIN public.products p ON p.id = s.product_id
+    WHERE p.category_id = '20000000-0000-4000-8000-000000000002'::uuid
+  ),
+  'typo query "shrit" returns at least one shirt product'
+);
+
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM public.search_catalog_products('kurta', 20) s
+    JOIN public.products p ON p.id = s.product_id
+    WHERE p.category_id = '20000000-0000-4000-8000-000000000003'::uuid
+  ),
+  'query "kurta" returns kurta products'
+);
+
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM public.search_catalog_products('kurt', 20) s
+    JOIN public.products p ON p.id = s.product_id
+    WHERE p.category_id = '20000000-0000-4000-8000-000000000003'::uuid
+  ),
+  'prefix query "kurt" returns kurta products'
+);
+
+SELECT is(
+  (SELECT count(*)::integer FROM public.search_catalog_products('zzzz', 20)),
+  0,
+  'nonsense query "zzzz" returns zero rows'
+);
+
+SELECT is(
+  (SELECT count(*)::integer FROM public.search_catalog_products('%', 20)),
+  0,
+  'literal "%" wildcard query returns zero rows'
+);
+
+SELECT is(
+  (SELECT count(*)::integer FROM public.search_catalog_products('_', 20)),
+  0,
+  'literal "_" wildcard query returns zero rows'
+);
 
 RESET ROLE;
 

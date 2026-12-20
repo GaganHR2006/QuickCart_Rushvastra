@@ -63,9 +63,9 @@ VALUES
     'rushvastra-indiranagar',
     '100 Feet Road quick-commerce fashion hub',
     '+918000000001',
-    '100 Feet Road, HAL 2nd Stage, Indiranagar',
+    '100 Feet Road, HAL 2nd Stage, Indiranagar (Demo Hub near MG Road)',
     'Bengaluru', 'Karnataka', '560038',
-    extensions.ST_SetSRID(extensions.ST_MakePoint(77.6412, 12.9784), 4326)::extensions.geography,
+    extensions.ST_SetSRID(extensions.ST_MakePoint(77.6095, 12.9748), 4326)::extensions.geography,
     5000, true, '07:00', '23:00'
   ),
   (
@@ -127,7 +127,9 @@ VALUES
   ('20000000-0000-4000-8000-000000000002', 'Shirts', 'shirts', 'Casual, linen, and formal shirts', 2, true),
   ('20000000-0000-4000-8000-000000000003', 'Kurtas & Ethnic', 'kurtas-ethnic', 'Festive and daily ethnic wear', 3, true),
   ('20000000-0000-4000-8000-000000000004', 'Denim & Trousers', 'denim-trousers', 'Jeans, chinos, and joggers', 4, true),
-  ('20000000-0000-4000-8000-000000000005', 'Footwear & Accessories', 'footwear-accessories', 'Sneakers, belts, and caps', 5, true)
+  ('20000000-0000-4000-8000-000000000005', 'Footwear & Accessories', 'footwear-accessories', 'Sneakers, belts, and caps', 5, true),
+  ('20000000-0000-4000-8000-000000000006', 'Gifts', 'gifts', 'Curated hampers, mugs, candles, and keepsakes', 6, true),
+  ('20000000-0000-4000-8000-000000000007', 'Festival', 'festival', 'Diyas, lights, torans, and festive essentials', 7, true)
 ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
@@ -157,7 +159,7 @@ VALUES
 
   -- Kurtas & Ethnic (8)
   ('30000000-0000-4000-8000-000000000017', '20000000-0000-4000-8000-000000000003', 'Cotton Straight Kurta', 'cotton-straight-kurta', 'DeccanLoom', 'Handloom-inspired breathable cotton kurta', '{"fabric":"cotton","fit":"regular"}'::jsonb, 129900, true),
-  ('30000000-0000-4000-8000-000000000018', '20000000-0000-4000-8000-000000000003', 'Chikankari Festive Kurta', 'chikankari-festive-kurta', 'KalaVastra', 'Embroidered cotton silk festive kurta', '{"fabric":"cotton silk","fit":"regular"}'::jsonb, 229900, true),
+  ('30000000-0000-4000-8000-000000000018', '20000000-0000-4000-8000-000000000003', 'Chikankari Festive Kurta', 'chikankari-festive-kurta', 'KalaVastra', 'Embroidered cotton silk festive kurta', '{"fabric":"cotton silk","fit":"regular","popular":"true"}'::jsonb, 229900, true),
   ('30000000-0000-4000-8000-000000000019', '20000000-0000-4000-8000-000000000003', 'Linen Short Kurta', 'linen-short-kurta', 'DeccanLoom', 'Hip-length casual linen kurta', '{"fabric":"linen blend","fit":"regular"}'::jsonb, 119900, true),
   ('30000000-0000-4000-8000-000000000020', '20000000-0000-4000-8000-000000000003', 'Nehru Jacket Textured', 'nehru-jacket-textured', 'KalaVastra', 'Sleeveless woven jacquard Nehru waistcoat', '{"fabric":"jacquard","fit":"tailored"}'::jsonb, 249900, true),
   ('30000000-0000-4000-8000-000000000021', '20000000-0000-4000-8000-000000000003', 'Pathani Cotton Set', 'pathani-cotton-set', 'KalaVastra', 'Classic collared Pathani kurta with salwar', '{"fabric":"cotton","fit":"relaxed"}'::jsonb, 219900, true),
@@ -183,7 +185,21 @@ VALUES
   ('30000000-0000-4000-8000-000000000037', '20000000-0000-4000-8000-000000000005', 'Reversible Leather Belt', 'reversible-leather-belt', 'RushFormal', 'Black/brown reversible formal belt', '{"material":"leather","type":"accessory"}'::jsonb, 89900, true),
   ('30000000-0000-4000-8000-000000000038', '20000000-0000-4000-8000-000000000005', 'Cotton Twill Baseball Cap', 'cotton-twill-baseball-cap', 'VastraStreet', 'Adjustable 6-panel washed twill cap', '{"material":"cotton","type":"accessory"}'::jsonb, 49900, true),
   ('30000000-0000-4000-8000-000000000039', '20000000-0000-4000-8000-000000000005', 'Ankle Cotton Socks Pack', 'ankle-cotton-socks-pack', 'RushBasics', 'Pack of 3 combed cotton cushioned socks', '{"material":"cotton","type":"accessory"}'::jsonb, 39900, true),
-  ('30000000-0000-4000-8000-000000000040', '20000000-0000-4000-8000-000000000005', 'Canvas Everyday Tote Bag', 'canvas-everyday-tote-bag', 'NammaThreads', 'Heavyweight 14oz cotton canvas tote', '{"material":"canvas","type":"accessory"}'::jsonb, 69900, true)
+  ('30000000-0000-4000-8000-000000000040', '20000000-0000-4000-8000-000000000005', 'Canvas Everyday Tote Bag', 'canvas-everyday-tote-bag', 'NammaThreads', 'Heavyweight 14oz cotton canvas tote', '{"material":"canvas","type":"accessory"}'::jsonb, 69900, true),
+
+  -- Gifts (5)
+  ('30000000-0000-4000-8000-000000000041', '20000000-0000-4000-8000-000000000006', 'Premium Gift Hamper', 'premium-gift-hamper', 'QuickCart Curated', 'Artisanal treats, gourmet nuts, and keepsake basket', '{"type":"gift","popular":"true"}'::jsonb, 189900, true),
+  ('30000000-0000-4000-8000-000000000042', '20000000-0000-4000-8000-000000000006', 'Plush Teddy Bear', 'plush-teddy-bear', 'CuddleCraft', 'Ultra-soft 30cm plush teddy bear with ribbon bow', '{"type":"gift"}'::jsonb, 64900, true),
+  ('30000000-0000-4000-8000-000000000043', '20000000-0000-4000-8000-000000000006', 'Ceramic Mug Gift Set', 'ceramic-mug-gift-set', 'ClayStudio', 'Hand-glazed stoneware mug duo in gift box', '{"type":"gift"}'::jsonb, 89900, true),
+  ('30000000-0000-4000-8000-000000000044', '20000000-0000-4000-8000-000000000006', 'Scented Candle Duo', 'scented-candle-duo', 'AromaHouse', 'Soy wax sandalwood and jasmine candle gift set', '{"type":"gift"}'::jsonb, 74900, true),
+  ('30000000-0000-4000-8000-000000000045', '20000000-0000-4000-8000-000000000006', 'Desk Photo Frame', 'desk-photo-frame', 'TimberCraft', 'Solid beechwood 4x6 portrait and landscape frame', '{"type":"gift"}'::jsonb, 59900, true),
+
+  -- Festival (5)
+  ('30000000-0000-4000-8000-000000000046', '20000000-0000-4000-8000-000000000007', 'Brass Lotus Diya Set', 'brass-lotus-diya-set', 'KalaVastra', 'Handcrafted solid brass lotus diyas for festive rituals', '{"type":"festival","popular":"true"}'::jsonb, 89900, true),
+  ('30000000-0000-4000-8000-000000000047', '20000000-0000-4000-8000-000000000007', 'LED Decorative Lights', 'led-decorative-lights', 'LuminaFest', 'Warm white copper-wire fairy string lights', '{"type":"festival"}'::jsonb, 49900, true),
+  ('30000000-0000-4000-8000-000000000048', '20000000-0000-4000-8000-000000000007', 'Festive Toran', 'festive-toran', 'KalaVastra', 'Traditional marigold and mango leaf doorway toran', '{"type":"festival"}'::jsonb, 44900, true),
+  ('30000000-0000-4000-8000-000000000049', '20000000-0000-4000-8000-000000000007', 'Rangoli Stencil Kit', 'rangoli-stencil-kit', 'UtsavCraft', 'Reusable wooden stencils with vibrant organic colours', '{"type":"festival"}'::jsonb, 39900, true),
+  ('30000000-0000-4000-8000-000000000050', '20000000-0000-4000-8000-000000000007', 'Puja Thali Set', 'puja-thali-set', 'KalaVastra', '10-inch engraved brass puja thali with kalash and spoon', '{"type":"festival","popular":"true"}'::jsonb, 149900, true)
 ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
@@ -210,7 +226,12 @@ CROSS JOIN (
     ('L',  'L',  'Ivory White',    0),
     ('XL', 'XL', 'Charcoal Grey',  5000)
 ) AS v(sz_code, sz_label, color, price_delta)
-WHERE p.category_id <> '20000000-0000-4000-8000-000000000005'
+WHERE p.category_id IN (
+  '20000000-0000-4000-8000-000000000001',
+  '20000000-0000-4000-8000-000000000002',
+  '20000000-0000-4000-8000-000000000003',
+  '20000000-0000-4000-8000-000000000004'
+)
 ON CONFLICT (sku) DO NOTHING;
 
 INSERT INTO public.product_variants (product_id, sku, title, size, color, price_paise, mrp_paise, is_active)
@@ -248,24 +269,69 @@ FROM public.products p
 WHERE p.attributes ->> 'type' = 'accessory'
 ON CONFLICT (sku) DO NOTHING;
 
+-- Gifts & Festival variants (2-3 variants each)
+INSERT INTO public.product_variants (product_id, sku, title, size, color, price_paise, mrp_paise, is_active)
+SELECT
+  p.id,
+  'SKU-' || upper(replace(p.slug, '-', '')) || '-' || v.sz_code,
+  v.color || ' / ' || v.sz_label,
+  v.sz_label,
+  v.color,
+  p.base_price_paise + v.price_delta,
+  p.base_price_paise + v.price_delta + 30000,
+  true
+FROM public.products p
+CROSS JOIN (
+  VALUES
+    ('STD',  'Standard',  'Burgundy Ribbon', 0),
+    ('DLX',  'Deluxe',    'Gold Ribbon',     40000),
+    ('GIFT', 'Gift Box',  'Ivory & Gold',    60000)
+) AS v(sz_code, sz_label, color, price_delta)
+WHERE p.category_id = '20000000-0000-4000-8000-000000000006'
+ON CONFLICT (sku) DO NOTHING;
+
+INSERT INTO public.product_variants (product_id, sku, title, size, color, price_paise, mrp_paise, is_active)
+SELECT
+  p.id,
+  'SKU-' || upper(replace(p.slug, '-', '')) || '-' || v.sz_code,
+  v.color || ' / ' || v.sz_label,
+  v.sz_label,
+  v.color,
+  p.base_price_paise + v.price_delta,
+  p.base_price_paise + v.price_delta + 25000,
+  true
+FROM public.products p
+CROSS JOIN (
+  VALUES
+    ('S4',  'Set of 4',  'Antique Brass', 0),
+    ('S8',  'Set of 8',  'Rose Gold',     35000),
+    ('BOX', 'Gift Box',  'Matte Copper',  50000)
+) AS v(sz_code, sz_label, color, price_delta)
+WHERE p.category_id = '20000000-0000-4000-8000-000000000007'
+ON CONFLICT (sku) DO NOTHING;
+
 -- ---------------------------------------------------------------------------
--- 6. 40 Primary Product Images (base URL configurable via app.seed_image_base_url)
+-- 6. Primary Product Images (Supabase Storage product-images bucket paths)
 -- ---------------------------------------------------------------------------
 WITH cfg AS (
   SELECT coalesce(
     NULLIF(current_setting('app.seed_image_base_url', true), ''),
-    'https://placehold.co/600x800/png?text='
+    ''
   ) AS base_url
 )
 INSERT INTO public.product_images (id, product_id, image_url, alt_text, sort_order, is_primary)
 SELECT
   ('40000000-0000-4000-8000-' || lpad(row_number() OVER (ORDER BY p.id)::text, 12, '0'))::uuid,
   p.id,
-  cfg.base_url || replace(p.slug, '-', '+'),
+  CASE
+    WHEN cfg.base_url <> '' THEN cfg.base_url || c.slug || '/' || p.slug || '/cover.webp'
+    ELSE c.slug || '/' || p.slug || '/cover.webp'
+  END,
   p.name,
   0,
   true
 FROM public.products p
+INNER JOIN public.categories c ON c.id = p.category_id
 CROSS JOIN cfg
 WHERE NOT EXISTS (
   SELECT 1 FROM public.product_images pi WHERE pi.product_id = p.id

@@ -16,6 +16,8 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
+  static const bool _showGoogleSignIn = false;
+
   final _formKey = GlobalKey<FormState>();
   final _phoneController = TextEditingController();
 
@@ -81,7 +83,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'Enter your mobile number for OTP or continue with Google.',
+                  'Enter your mobile number to receive a verification code.',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: AppSpacing.lg),
@@ -123,24 +125,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         )
                       : const Text('Send OTP'),
                 ),
-                const SizedBox(height: AppSpacing.lg),
-                const Row(
-                  children: [
-                    Expanded(child: Divider()),
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                      child: Text('OR'),
-                    ),
-                    Expanded(child: Divider()),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                OutlinedButton.icon(
-                  key: const Key('login_google_button'),
-                  onPressed: isLoading ? null : _signInWithGoogle,
-                  icon: const Icon(Icons.login),
-                  label: const Text('Continue with Google'),
-                ),
+                if (_showGoogleSignIn) ...[
+                  const SizedBox(height: AppSpacing.lg),
+                  const Row(
+                    children: [
+                      Expanded(child: Divider()),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                        child: Text('OR'),
+                      ),
+                      Expanded(child: Divider()),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  OutlinedButton.icon(
+                    key: const Key('login_google_button'),
+                    onPressed: isLoading ? null : _signInWithGoogle,
+                    icon: const Icon(Icons.login),
+                    label: const Text('Continue with Google'),
+                  ),
+                ],
               ],
             ),
           ),

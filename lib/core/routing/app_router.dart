@@ -10,9 +10,12 @@ import '../../features/authentication/presentation/auth_providers.dart';
 import '../../features/authentication/presentation/login_screen.dart';
 import '../../features/authentication/presentation/otp_verification_screen.dart';
 import '../../features/authentication/presentation/splash_screen.dart';
+import '../../features/categories/presentation/categories_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/onboarding/presentation/onboarding_error_screen.dart';
 import '../../features/onboarding/presentation/profile_name_screen.dart';
+import '../../features/products/presentation/product_detail_screen.dart';
+import '../../features/products/presentation/search_screen.dart';
 import '../../features/profile/presentation/profile_providers.dart';
 import 'app_routes.dart';
 
@@ -154,6 +157,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.home,
         builder: (context, state) => const HomeScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.categories,
+        builder: (context, state) {
+          final categoryId = state.extra as String?;
+          return CategoriesScreen(initialCategoryId: categoryId);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.search,
+        builder: (context, state) => const SearchScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.productDetail,
+        builder: (context, state) {
+          final productId = state.pathParameters['id'] ?? '';
+          return ProductDetailScreen(productId: productId);
+        },
       ),
       GoRoute(
         path: AppRoutes.addresses,

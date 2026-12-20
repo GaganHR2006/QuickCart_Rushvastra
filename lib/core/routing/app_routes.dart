@@ -1,4 +1,4 @@
-/// Named route paths for Phase 2 navigation.
+/// Named route paths for QuickCart navigation.
 class AppRoutes {
   const AppRoutes._();
 
@@ -9,7 +9,12 @@ class AppRoutes {
   static const String onboardingName = '/onboarding/name';
   static const String onboardingAddress = '/onboarding/address';
   static const String home = '/home';
+  static const String categories = '/categories';
+  static const String search = '/search';
+  static const String productDetail = '/products/:id';
   static const String addresses = '/addresses';
   static const String addressNew = '/addresses/new';
   static const String addressEdit = '/addresses/edit';
+
+  static String productDetailPath(String productId) => '/products/$productId';
 }

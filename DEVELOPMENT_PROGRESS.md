@@ -74,3 +74,21 @@
 - **Logout Reliability:** `SupabaseAuthRepository.signOut()` independently handles Google SDK sign-out and Supabase local sign-out errors. Local session cleanup is attempted even if Google sign-out fails, and the repository verifies that the local Supabase session is cleared.
 - **Address Defaults:** `defaultAddressProvider` strictly returns only `isDefault == true` (never falls back to `addresses.first`); `deleteAddress` no longer silently relabels another address as default; `AddressesScreen` and `HomeScreen` display explicit no-default ("Choose a default address"), loading, empty, and error/retry states; `addressesProvider` refreshes on both success and failure.
 - **Deferred Production Item:** Transactional `set_default_address` database RPC with explicit `REVOKE`/`GRANT` (documented in `docs/DATABASE_SCHEMA.md`).
+
+---
+
+## Phase 3: Product Catalogue, Categories, Search & Availability
+**Status:** Complete & Deployed to Hosted Dev (`vzbtmnqmbbewcvtyctrp`)
+
+### Implemented in Phase 3
+- **Migrations:**
+  - `supabase/migrations/20261220000001_phase3_search_and_storage.sql` (`search_catalog_products` RPC + `product-images` public-read Storage bucket)
+  - `supabase/migrations/20261220000002_drop_product_images_list_policy.sql` (removes bucket listing `SELECT` policy on `storage.objects`)
+  - `supabase/migrations/20261220000003_improve_search_catalog_products.sql` (partial `ILIKE`, `simple` word-prefix `tsquery`, and `word_similarity >= 0.3` typo tolerance)
+- **Seed & Tooling:** `supabase/seed.sql` (Gifts & Festival categories, 10 new products + variants, popular flags, Storage paths, store `...0001` placed within 1 km of MG Road Metro public demo pin `12.9756, 77.6066`), `supabase/dev-scripts/hosted_phase3_refresh.sql`, `docs/PRODUCT_IMAGES.md`, `scripts/convert_product_images.py`.
+- **Flutter:** Centralized Phase 3 theme (`#7A1F3D`, `#C9A24B`, `#FFF9F2`, `12 px` radius), `CatalogRepository` & `SupabaseCatalogRepository`, Riverpod catalogue/availability/search providers, `HomeScreen` (with 4-state delivery banner & Add location prompt for null coordinates), `CategoriesScreen` (variant-level price/size/colour/availability filters + sort), `SearchScreen` (300 ms debounce, 2-char minimum), `ProductDetailScreen` (gallery, variant selectors, `In stock`/`Out of stock` + fulfilling store, never showing raw stock counts).
+- **Tests:** 120 pgTAP assertions (`npx supabase test db`), `flutter analyze` (0 issues), 54 Flutter unit/widget tests (`flutter test`).
+
+### Deferred Production Items (Phase 3)
+- **Search scaling (`word_similarity`):** Calling `extensions.word_similarity(v_query, p.name) >= 0.3` directly as a function cannot use the GIN trigram index and performs a sequential scan. Fine for the ~50-product prototype; revisit with a custom operator/threshold or indexed prefix/FTS strategy if the catalogue grows to thousands of items.
+- **Inventory stock quantity visibility:** `inventory.stock_quantity` is hidden in the Flutter UI (`In stock` / `Out of stock` only), but remains readable via the publishable key through `inventory_select_available`. Restrict via a security-barrier view or availability RPC before production launch.

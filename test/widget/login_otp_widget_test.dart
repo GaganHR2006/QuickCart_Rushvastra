@@ -44,10 +44,8 @@ void main() {
     when(() => mockAuthRepo.currentUser).thenReturn(null);
   });
 
-  testWidgets('LoginScreen validates phone and invokes Google sign-in',
+  testWidgets('LoginScreen validates phone and hides Google sign-in',
       (tester) async {
-    when(() => mockAuthRepo.signInWithGoogle()).thenAnswer((_) async {});
-
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -61,10 +59,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Mobile number is required.'), findsOneWidget);
     verifyNever(() => mockAuthRepo.sendPhoneOtp(any()));
-
-    await tester.tap(find.byKey(const Key('login_google_button')));
-    await tester.pumpAndSettle();
-    verify(() => mockAuthRepo.signInWithGoogle()).called(1);
+    expect(find.byKey(const Key('login_google_button')), findsNothing);
   });
 
   testWidgets('OtpVerificationScreen verifies OTP and shows error on failure',
