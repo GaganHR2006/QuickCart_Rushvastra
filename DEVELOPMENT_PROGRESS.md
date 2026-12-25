@@ -155,10 +155,29 @@ total. No live funds moved.
 - The emulator displayed a paid test order progressing from confirmed to
   store accepted on the next polling check. This used a single guarded
   development data update. No stock was consumed.
-- The local migration locks inventory by ID before delivery or release.
-  Local pgTAP checks both locks before the first write on two-SKU orders.
-  The migration awaits hosted deployment. Private Broadcast is deferred
-  to gate 7.5 after review.
+- The approved gate 7.1 migration locks inventory by ID before delivery or
+  release. Local pgTAP checks both locks before the first write on two-SKU
+  orders. Gate 7.4 is approved.
+- On 25 December, the hosted dev dry run listed only migration
+  `20261225000002`. After deployment, the emulator showed all five
+  remaining steps through Delivered. See the [verification guide](docs/PHASE7_HOSTED_VERIFICATION.md).
+- Delivery of one Desk Photo Frame reduced stock from 20 to 19 and
+  reservations from 1 to 0. Replay left both unchanged, with one delivery
+  event. A separate demo stock adjustment restored the unit to 20.
+- On the Android emulator, the release APK showed Payment confirmed after
+  a ₹439 Razorpay test checkout. Store cancellation of the Rangoli Stencil
+  Kit released the reservation (1 to 0), kept stock at 15 and changed the
+  payment from `captured` to `refund_pending`. Replay changed nothing.
+  A physical Android phone test is still pending.
+
+## Deferred
+
+- Realtime Broadcast (gate 7.5) moves to the end of the demo schedule.
+  Five-second polling stays in place.
+- FCM push notifications, restocking on returns and automatic Razorpay refunds.
+- Rate limiting for `validate_coupon` and search.
+- Before launch, remove the dev seller and the test phone number and OTP
+  override from Supabase Auth.
 
 ## Address and delivery follow-up
 
