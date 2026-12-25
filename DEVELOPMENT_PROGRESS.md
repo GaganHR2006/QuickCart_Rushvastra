@@ -92,3 +92,63 @@
 ### Deferred Production Items (Phase 3)
 - **Search scaling (`word_similarity`):** Calling `extensions.word_similarity(v_query, p.name) >= 0.3` directly as a function cannot use the GIN trigram index and performs a sequential scan. Fine for the ~50-product prototype; revisit with a custom operator/threshold or indexed prefix/FTS strategy if the catalogue grows to thousands of items.
 - **Inventory stock quantity visibility:** `inventory.stock_quantity` is hidden in the Flutter UI (`In stock` / `Out of stock` only), but remains readable via the publishable key through `inventory_select_available`. Restrict via a security-barrier view or availability RPC before production launch.
+
+---
+
+## Phase 5 — Cart, coupons and pricing
+
+Completed and verified on 2026-12-24. The local and hosted dev databases both
+have migration `20261221000001`.
+
+- The cart uses `get_cart_summary` for prices, delivery fees and coupon results.
+  A missing pricing response shows a retry action. Failed item edits reload
+  the server totals. Clearing the entire cart requires confirmation.
+- Rejected coupons block checkout until changed or cleared. Coupon state is
+  scoped to the signed-in customer and cleared on store replacement.
+- Checkout reuses the same idempotency key on an unchanged retry. The database
+  rechecks prices, stock, delivery radius, address ownership and coupon rules.
+  The order summary allows cancellation of pending orders.
+- Verification covered 86 Flutter tests, static analysis, 158 local database
+  assertions and a hosted dev test login with a read-only cart summary.
+  Order creation, cancellation and reservation expiry were tested locally.
+  Payment integration follows in Phase 6.
+- The updated Android build restored the existing session and displayed the
+  empty hosted cart. Populated checkout cases ran in widget and database tests.
+
+## Phase 6 — Razorpay test-mode payments
+
+Hosted dev has the payment migration, the two JWT-protected Edge Functions
+and the one-minute expiry schedule. Payment attempts expire after 15 minutes.
+The Flutter Orders tab restores unpaid orders. Checkout success requires
+a server-verified capture and a confirmed order. The app can recover a lost
+callback on retry while the order is still pending.
+
+A capture reported after cancellation is marked `refund_pending` for manual
+review. Without a webhook, a capture whose callback never arrives and which
+is never retried needs manual reconciliation. No automated refund or delivery
+tracking is included.
+
+Verification passed 96 Flutter tests, 196 local database assertions and
+10 isolated Edge Function tests, plus Flutter analysis and Deno checks.
+Both hosted endpoints rejected unauthenticated requests. The emulator
+placed a ₹639 demo order, reached the hosted function, restored the pending
+order after a forced restart and retried. The server reported missing test
+configuration. Explicit cancellation produced one cancellation event, zero
+payments and zero remaining reservations.
+
+After hosted test configuration, the Android emulator completed Razorpay
+Checkout with a test Visa and the simulated bank success response. Order
+`QC-20261225-F26518` showed **Payment confirmed** for ₹639. Hosted dev
+recorded one captured INR payment for 63,900 paise, a provider payment ID
+and one transition from pending to confirmed. The amount matched the order
+total. No live funds moved.
+
+## Address and delivery follow-up
+
+In progress. Checkout checks the default address against the specific store
+fulfilling the cart using `get_serviceable_stores`. It waits for fresh coverage
+after an address change, offers a retry for failed lookups, links to address
+editing for missing coordinates and blocks out-of-area checkout.
+
+Deferred work includes making default-address changes transactional and showing coverage while
+choosing among saved addresses.

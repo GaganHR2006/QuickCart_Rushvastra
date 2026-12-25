@@ -51,6 +51,65 @@ void main() {
       verify(() => mockAuth.signInWithOtp(phone: '+919876543210')).called(1);
     });
 
+    test('a certificate date error gives clock guidance without retrying',
+        () async {
+      when(() => mockAuth.signInWithOtp(phone: '+919876543210')).thenThrow(
+        AuthRetryableFetchException(
+          message: 'HandshakeException: CERTIFICATE_VERIFY_FAILED: '
+              'certificate is not yet valid (internal detail)',
+        ),
+      );
+
+      await expectLater(
+        repository.sendPhoneOtp('+919876543210'),
+        throwsA(
+          isA<NetworkFailure>()
+              .having((e) => e.message, 'guidance', contains('date and time'))
+              .having((e) => e.message, 'privacy', isNot(contains('internal'))),
+        ),
+      );
+      verify(() => mockAuth.signInWithOtp(phone: '+919876543210')).called(1);
+    });
+
+    test('unrelated TLS failures do not suggest a clock issue', () {
+      final error = AuthRetryableFetchException(
+        message: 'CERTIFICATE_VERIFY_FAILED: unable to get local issuer',
+      );
+      expect(ErrorMapper.map(error).message, isNot(contains('date and time')));
+    });
+
+    test('an SMS provider failure stays private and does not retry', () async {
+      when(() => mockAuth.signInWithOtp(phone: '+919876543210')).thenThrow(
+        const AuthException(
+          'Invalid token for provider, recipient +919876543210',
+          code: 'sms_send_failed',
+        ),
+      );
+
+      await expectLater(
+        repository.sendPhoneOtp('+919876543210'),
+        throwsA(
+          isA<AuthFailure>().having(
+            (error) => error.message,
+            'safe message',
+            'We couldn’t send your verification SMS. Please try again later.',
+          ),
+        ),
+      );
+      verify(() => mockAuth.signInWithOtp(phone: '+919876543210')).called(1);
+    });
+
+    test('phone errors are recognized without English server messages', () {
+      AppException mapped(String code) =>
+          ErrorMapper.map(AuthException('Server detail', code: code));
+
+      expect(mapped('otp_expired'), isA<InvalidOtpFailure>());
+      expect(mapped('phone_provider_disabled').message, contains('unavailable'));
+      for (final code in ['over_sms_send_rate_limit', 'over_request_rate_limit']) {
+        expect(mapped(code).message, contains('Too many attempts'));
+      }
+    });
+
     test('verifyPhoneOtp delegates to GoTrueClient.verifyOTP', () async {
       when(
         () => mockAuth.verifyOTP(

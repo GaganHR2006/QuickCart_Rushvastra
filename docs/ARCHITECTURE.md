@@ -31,7 +31,7 @@ QuickCart is a backend-first, API-driven quick-commerce customer application bui
 - **Monetary Representation:** Integer `paise` (INR, `BIGINT` / `INTEGER` with `CHECK >= 0`) across all tables and order-item price snapshots.
 - **Multi-Store & Future Seller Support:** Store- and variant-level `inventory`, `stores` ownership/membership table or role scoping via RLS + server-side checks (never trusting client metadata).
 - **AI Visual Search:** Decoupled inference service (Python FastAPI or hosted vision embedding API) producing normalized vectors stored in `image_embeddings` (`pgvector`) with model/version metadata; Edge Function or backend orchestrates upload validation, embedding generation, and filtered `pgvector` nearest-neighbor search.
-- **Payments:** Razorpay order creation, signature verification, and webhook handling strictly on trusted backend (Edge Functions), never trusting client-side success callbacks alone.
+- **Payments:** Razorpay Test Mode uses two JWT-protected Edge Functions. `create-payment` claims an owned pending order, uses the database total, and reuses or recovers its Razorpay order. `verify-payment` checks the signature against the stored order ID and reads the capture directly from Razorpay. Only the server can call `confirm_payment`. Cancelled orders stay cancelled and late captures require refund review.
 
 ## 3. Proposed Repository Structure
 
@@ -95,14 +95,14 @@ Each feature folder follows a clean layered layout:
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| 0 | Project setup, environment verification, architecture | In Progress (Inspection & Docs) |
-| 1 | Supabase PostgreSQL schema (19 tables), `pgvector`, RLS, functions | Pending |
-| 2 | Authentication (Phone OTP + Google) & customer profiles | Pending |
-| 3 | Product catalogue, categories, variants & store inventory | Pending |
-| 4 | AI-powered visual search (Storage + embedding service + `pgvector`) | Pending |
-| 5 | Cart, coupons & server-validated pricing | Pending |
-| 6 | Addresses & delivery serviceability | Pending |
-| 7 | Orders & Razorpay payment integration | Pending |
+| 0 | Project setup, environment verification, architecture | Complete |
+| 1 | Supabase PostgreSQL schema, `pgvector`, RLS, functions | Complete |
+| 2 | Authentication and customer profiles | Phone sign-in verified, Google UI hidden |
+| 3 | Product catalogue, categories, variants & store inventory | Complete |
+| 4 | Visual search | MVP implemented, embeddings deferred |
+| 5 | Cart, coupons & server-validated pricing | Complete |
+| 6 | Razorpay test-mode checkout and pending payments | Complete, hosted capture verified on Android |
+| 7 | Additional address management and delivery serviceability | Deferred |
 | 8 | Order tracking (Realtime) & FCM notifications | Pending |
 | 9 | Flutter UI & Stitch MCP design integration | Pending |
 | 10 | Integration testing & release preparation | Pending |

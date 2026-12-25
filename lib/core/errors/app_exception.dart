@@ -92,7 +92,36 @@ class ErrorMapper {
     }
 
     if (error is AuthException) {
+      // Provider details can include words like "invalid token" even when
+      // the user hasn't received a code. Trust the Auth error code first.
+      switch (error.code) {
+        case 'sms_send_failed':
+          return const AuthFailure(
+            'We couldn’t send your verification SMS. Please try again later.',
+          );
+        case 'phone_provider_disabled':
+          return const AuthFailure(
+            'Phone sign-in is currently unavailable. Please try again later.',
+          );
+        case 'over_sms_send_rate_limit':
+        case 'over_request_rate_limit':
+          return const AuthFailure(
+            'Too many attempts. Please wait a moment before trying again.',
+          );
+        case 'otp_expired':
+          return const InvalidOtpFailure();
+      }
       final msg = error.message.toLowerCase();
+      // GoTrue wraps TLS failures that happen before Auth receives a request.
+      if (error is AuthRetryableFetchException &&
+          error.statusCode == null &&
+          msg.contains('certificate_verify_failed') &&
+          (msg.contains('not yet valid') || msg.contains('expired'))) {
+        return const NetworkFailure(
+          'Couldn’t connect securely. Check your device’s date and time, '
+          'then try again.',
+        );
+      }
       if ((msg.contains('invalid') && msg.contains('otp')) ||
           msg.contains('token has expired') ||
           msg.contains('invalid token') ||
