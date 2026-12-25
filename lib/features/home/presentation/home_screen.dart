@@ -10,14 +10,15 @@ import '../../authentication/presentation/auth_providers.dart';
 import '../../cart/presentation/cart_providers.dart';
 import '../../cart/presentation/cart_screen.dart';
 import '../../categories/domain/category.dart';
+import '../../orders/presentation/orders_tab.dart';
 import '../../products/domain/product.dart';
 import '../../products/presentation/catalog_providers.dart';
 import '../../products/presentation/widgets/product_card.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../visual_search/presentation/visual_search_sheet.dart';
 
-/// Phase 3 Home shell with address availability, categories, popular picks,
-/// curated Gifts/Festival sections, and 4-tab navigation (Orders/Cart placeholders).
+/// Home shell with address availability, categories, popular picks,
+/// curated Gifts/Festival sections, and 4-tab navigation.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -45,11 +46,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final body = switch (_selectedTab) {
       0 => _HomeCatalogTab(isSigningOut: isSigningOut),
       1 => const _CategoriesTabBody(),
-      2 => const _PlaceholderTab(
-          icon: Icons.receipt_long_outlined,
-          title: 'Orders',
-          subtitle: 'Order history and live tracking arrive next.',
-        ),
+      2 => const OrdersTab(),
       _ => const CartView(),
     };
 
@@ -58,7 +55,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       bottomNavigationBar: NavigationBar(
         key: const Key('home_bottom_nav'),
         selectedIndex: _selectedTab,
-        onDestinationSelected: (index) => setState(() => _selectedTab = index),
+        onDestinationSelected: (index) {
+          ScaffoldMessenger.of(context).clearSnackBars();
+          setState(() => _selectedTab = index);
+        },
         destinations: [
           const NavigationDestination(
             icon: Icon(Icons.home_outlined),
@@ -827,48 +827,6 @@ class _CategoriesTabBody extends StatelessWidget {
             ElevatedButton(
               onPressed: () => context.push(AppRoutes.categories),
               child: const Text('Open Catalogue & Filters'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PlaceholderTab extends StatelessWidget {
-  const _PlaceholderTab({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 48, color: AppColors.primary),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.mutedText,
-                  ),
             ),
           ],
         ),

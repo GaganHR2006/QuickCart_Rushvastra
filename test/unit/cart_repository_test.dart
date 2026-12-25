@@ -91,6 +91,14 @@ void main() {
   }
 
   group('SupabaseCartRepository', () {
+    test('missing server totals are not treated as an empty cart', () async {
+      final repo = buildRepo((_) async => http.Response('{"items":[]}', 200));
+      await expectLater(
+        repo.getCartSummary(),
+        throwsA(isA<UnexpectedFailure>()),
+      );
+    });
+
     test('getCartSummary passes p_coupon_code and parses server totals',
         () async {
       Map<String, dynamic>? rpcBody;

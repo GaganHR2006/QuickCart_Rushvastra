@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +17,9 @@ import 'package:quickcart/features/cart/presentation/cart_providers.dart';
 import 'package:quickcart/features/cart/presentation/cart_screen.dart';
 import 'package:quickcart/features/categories/domain/category.dart';
 import 'package:quickcart/features/home/presentation/home_screen.dart';
+import 'package:quickcart/features/orders/data/payment_repository.dart';
 import 'package:quickcart/features/orders/presentation/order_summary_screen.dart';
+import 'package:quickcart/features/orders/presentation/payment_providers.dart';
 import 'package:quickcart/features/products/domain/catalog_repository.dart';
 import 'package:quickcart/features/products/domain/product.dart';
 import 'package:quickcart/features/products/presentation/catalog_providers.dart';
@@ -92,6 +96,210 @@ void main() {
     when(() => mockAuthRepo.authStateChanges)
         .thenAnswer((_) => const Stream.empty());
     when(() => mockAuthRepo.currentUser).thenReturn(FakeUser());
+  });
+
+  ServiceableStore store(String id) => ServiceableStore(
+    storeId: id,
+    name: 'Hub',
+    slug: 'hub',
+    city: 'Bengaluru',
+    deliveryRadiusMeters: 4000,
+    distanceMeters: 900,
+  );
+
+  Future<void> pumpCart(
+    WidgetTester tester, {
+    List<Address> addresses = const [demoAddress],
+    Future<List<ServiceableStore>> Function()? coverage,
+  }) async {
+    when(() => mockCartRepo.getCartSummary(couponCode: null))
+        .thenAnswer((_) async => populatedCart);
+    when(
+      () => mockCatalogRepo.getServiceableStores(
+        latitude: demoAddress.latitude!,
+        longitude: demoAddress.longitude!,
+      ),
+    ).thenAnswer(
+      (_) async => coverage == null ? [store('store-1')] : await coverage(),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(mockAuthRepo),
+          catalogRepositoryProvider.overrideWithValue(mockCatalogRepo),
+          cartRepositoryProvider.overrideWithValue(mockCartRepo),
+          addressesProvider.overrideWith((_) async => addresses),
+        ],
+        child: const MaterialApp(home: CartScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  bool canOrder(WidgetTester tester) =>
+      tester
+          .widget<ElevatedButton>(
+            find.byKey(const Key('cart_place_order_button')),
+          )
+          .onPressed !=
+      null;
+
+  testWidgets('clearing requires confirmation and reloads the cart', (
+    tester,
+  ) async {
+    await pumpCart(tester);
+    final clear = find.byKey(const Key('cart_clear_button'));
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep items'));
+    await tester.pumpAndSettle();
+    verifyNever(() => mockCartRepo.clearCart());
+    when(() => mockCartRepo.clearCart()).thenAnswer((_) async {});
+    when(() => mockCartRepo.getCartSummary(couponCode: null))
+        .thenAnswer((_) async => const CartSummary());
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Clear cart'));
+    await tester.pumpAndSettle();
+    verify(() => mockCartRepo.clearCart()).called(1);
+    expect(find.byKey(const Key('cart_empty_state')), findsOneWidget);
+  });
+
+  testWidgets('cached coverage cannot authorize checkout during refresh', (
+    tester,
+  ) async {
+    final check = Completer<List<ServiceableStore>>();
+    var checks = 0;
+    await pumpCart(
+      tester,
+      coverage: () async {
+        if (++checks == 1) return [store('store-1')];
+        return check.future;
+      },
+    );
+    expect(canOrder(tester), isTrue);
+    final scope = ProviderScope.containerOf(
+      tester.element(find.byType(CartView)),
+      listen: false,
+    );
+    scope.invalidate(serviceableStoresProvider);
+    await tester.pump();
+    expect(canOrder(tester), isFalse);
+    check.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('doesn’t deliver'), findsOneWidget);
+    expect(canOrder(tester), isFalse);
+  });
+
+  testWidgets('checkout needs coverage by this cart’s store', (tester) async {
+    final check = Completer<List<ServiceableStore>>();
+    await pumpCart(tester, coverage: () => check.future);
+    expect(find.text('Checking delivery…'), findsOneWidget);
+    expect(canOrder(tester), isFalse);
+    check.complete([store('different-store')]);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('doesn’t deliver'), findsOneWidget);
+    expect(canOrder(tester), isFalse);
+    verifyNever(
+      () => mockCartRepo.placeOrder(
+        addressId: any(named: 'addressId'),
+        idempotencyKey: any(named: 'idempotencyKey'),
+      ),
+    );
+  });
+
+  testWidgets('failed coverage can be retried without replacing the cart', (
+    tester,
+  ) async {
+    var checks = 0;
+    await pumpCart(
+      tester,
+      coverage: () async {
+        if (++checks == 1) throw const NetworkFailure('Offline');
+        return [store('store-1')];
+      },
+    );
+    expect(canOrder(tester), isFalse);
+    await tester.tap(find.byKey(const Key('cart_delivery_action')));
+    await tester.pumpAndSettle();
+    expect(checks, 2);
+    expect(find.text('Delivery available'), findsOneWidget);
+    expect(canOrder(tester), isTrue);
+    verify(() => mockCartRepo.getCartSummary(couponCode: null)).called(1);
+  });
+
+  testWidgets('missing coordinates give an edit action and block checkout', (
+    tester,
+  ) async {
+    await pumpCart(
+      tester,
+      addresses: const [
+        Address(
+          id: 'addr-2',
+          userId: 'user-1',
+          label: 'Work',
+          recipientName: 'Demo',
+          phone: '+919876543210',
+          houseDetails: '3',
+          street: 'MG Road',
+          locality: 'Central',
+          city: 'Bengaluru',
+          state: 'KA',
+          postalCode: '560001',
+          isDefault: true,
+        ),
+      ],
+    );
+    expect(find.text('Add a location to check delivery.'), findsOneWidget);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(canOrder(tester), isFalse);
+    verifyZeroInteractions(mockCatalogRepo);
+  });
+
+  testWidgets('no default address cannot be used for checkout', (tester) async {
+    await pumpCart(tester, addresses: const []);
+    expect(find.text('Choose a default address for delivery.'), findsOneWidget);
+    expect(canOrder(tester), isFalse);
+    verifyZeroInteractions(mockCatalogRepo);
+  });
+
+  testWidgets('rejected coupon blocks checkout until cleared', (tester) async {
+    when(() => mockCartRepo.getCartSummary(couponCode: 'EXPIRED')).thenAnswer(
+      (_) async => CartSummary(
+        storeId: populatedCart.storeId,
+        items: populatedCart.items,
+        totalPaise: populatedCart.totalPaise,
+        appliedCouponCode: 'EXPIRED',
+        couponMessage: 'Coupon expired',
+      ),
+    );
+    await pumpCart(tester);
+    await tester.enterText(
+      find.byKey(const Key('cart_coupon_field')),
+      'EXPIRED',
+    );
+    await tester.tap(find.byKey(const Key('cart_apply_coupon_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Coupon expired'), findsOneWidget);
+    expect(canOrder(tester), isFalse);
+    await tester.tap(find.byTooltip('Clear coupon'));
+    await tester.pumpAndSettle();
+    expect(canOrder(tester), isTrue);
+    expect(find.text('Place Order · ₹939'), findsOneWidget);
+  });
+
+  testWidgets('a failed quantity change reloads server pricing', (
+    tester,
+  ) async {
+    when(() => mockCartRepo.updateItemQuantity(cartItemId: 'ci-1', quantity: 2))
+        .thenThrow(const NetworkFailure('Quantity update failed'));
+    await pumpCart(tester);
+    await tester.tap(find.byKey(const Key('cart_inc_ci-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Quantity update failed'), findsOneWidget);
+    expect(find.text('Place Order · ₹939'), findsOneWidget);
+    verify(() => mockCartRepo.getCartSummary(couponCode: null)).called(2);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('CartScreen shows error + Retry (never empty state) on fetch failure',
@@ -175,7 +383,8 @@ void main() {
         status: 'pending',
       ),
     );
-    when(() => mockCartRepo.cancelOrder('ord-1')).thenAnswer((_) async {});
+    var cancelled = false;
+    when(() => mockCartRepo.cancelOrder('ord-1')).thenAnswer((_) async {cancelled=true;});
 
     final router = GoRouter(
       initialLocation: AppRoutes.cart,
@@ -187,7 +396,7 @@ void main() {
         GoRoute(
           path: AppRoutes.orderSummary,
           builder: (_, state) =>
-              OrderSummaryScreen(order: state.extra! as PlacedOrderResult),
+              OrderSummaryScreen(orderId: state.pathParameters['id']!),
         ),
         GoRoute(
           path: AppRoutes.home,
@@ -199,9 +408,14 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          paymentOrderProvider('ord-1').overrideWith((_) async => PaymentOrder(
+            id:'ord-1',number:'QC-20261221-ABC123',totalPaise:83900,
+            status:cancelled?'cancelled':'pending',placedAt:DateTime.now(),
+          )),
           authRepositoryProvider.overrideWithValue(mockAuthRepo),
           cartRepositoryProvider.overrideWithValue(mockCartRepo),
           addressesProvider.overrideWith((_) async => const [demoAddress]),
+          serviceableStoresProvider.overrideWith((_) async => [store('store-1')]),
         ],
         child: MaterialApp.router(routerConfig: router),
       ),
@@ -222,14 +436,16 @@ void main() {
     await tester.tap(find.byKey(const Key('cart_place_order_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Order Placed'), findsOneWidget);
+    expect(find.text('Payment pending'), findsOneWidget);
     expect(find.text('Order #QC-20261221-ABC123'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('order_summary_cancel_button')));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Yes, cancel order'));
+    await tester.pumpAndSettle();
     verify(() => mockCartRepo.cancelOrder('ord-1')).called(1);
-    expect(find.text('Order Cancelled'), findsOneWidget);
+    expect(find.text('Order cancelled'), findsOneWidget);
   });
 
   testWidgets(

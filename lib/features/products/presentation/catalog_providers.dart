@@ -18,8 +18,8 @@ final categoriesProvider = FutureProvider<List<Category>>((ref) async {
 
 /// Serviceable stores for the customer's current default address.
 ///
-/// Throws if the default address is missing coordinates or if the RPC fails,
-/// and returns an empty list when no stores cover the address.
+/// Missing coordinates and uncovered addresses yield an empty list.
+/// RPC failures propagate so checkout can offer a retry.
 final serviceableStoresProvider =
     FutureProvider<List<ServiceableStore>>((ref) async {
   final defaultAddress = ref.watch(defaultAddressProvider);

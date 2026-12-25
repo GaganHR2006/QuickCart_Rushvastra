@@ -42,16 +42,19 @@ class SupabaseCartRepository implements CartRepository {
       final result = await _client.rpc(
         'get_cart_summary',
         params: {
-          'p_coupon_code':
-              (normalizedCode != null && normalizedCode.isNotEmpty)
-                  ? normalizedCode
-                  : null,
+          'p_coupon_code': (normalizedCode != null && normalizedCode.isNotEmpty)
+              ? normalizedCode
+              : null,
         },
       );
-      if (result is Map<String, dynamic>) {
-        return CartSummary.fromMap(result, resolveImageUrl: _resolveImageUrl);
+      if (result is! Map<String, dynamic> ||
+          result['items'] is! List ||
+          result['total_paise'] is! int) {
+        throw const UnexpectedFailure(
+          'Could not load cart pricing. Please retry.',
+        );
       }
-      return const CartSummary();
+      return CartSummary.fromMap(result, resolveImageUrl: _resolveImageUrl);
     } catch (e) {
       throw ErrorMapper.map(e);
     }
@@ -221,17 +224,14 @@ class SupabaseCartRepository implements CartRepository {
         'place_order',
         params: {
           'p_address_id': addressId,
-          'p_coupon_code':
-              (normalizedCode != null && normalizedCode.isNotEmpty)
-                  ? normalizedCode
-                  : null,
+          'p_coupon_code': (normalizedCode != null && normalizedCode.isNotEmpty)
+              ? normalizedCode
+              : null,
           'p_idempotency_key': idempotencyKey,
         },
       );
       if (result is List && result.isNotEmpty) {
-        return PlacedOrderResult.fromMap(
-          result.first as Map<String, dynamic>,
-        );
+        return PlacedOrderResult.fromMap(result.first as Map<String, dynamic>);
       }
       if (result is Map<String, dynamic>) {
         return PlacedOrderResult.fromMap(result);
@@ -245,10 +245,7 @@ class SupabaseCartRepository implements CartRepository {
   @override
   Future<void> cancelOrder(String orderId) async {
     try {
-      await _client.rpc(
-        'cancel_order',
-        params: {'p_order_id': orderId},
-      );
+      await _client.rpc('cancel_order', params: {'p_order_id': orderId});
     } catch (e) {
       throw ErrorMapper.map(e);
     }

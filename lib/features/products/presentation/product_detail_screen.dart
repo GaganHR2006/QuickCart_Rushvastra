@@ -52,6 +52,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+          persist: false,
           content: const Text('Added to cart'),
           action: SnackBarAction(
             label: 'View Cart',
@@ -93,6 +94,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
+            persist: false,
             content: const Text('Started a new cart and added item'),
             action: SnackBarAction(
               label: 'View Cart',
