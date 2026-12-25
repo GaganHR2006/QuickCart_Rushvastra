@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../domain/order.dart';
 import 'order_format.dart';
 import 'order_providers.dart';
+import 'order_read_view.dart';
 
 class OrdersTab extends ConsumerStatefulWidget {
   const OrdersTab({super.key});
@@ -105,15 +106,14 @@ class _OrdersTabState extends ConsumerState<OrdersTab> {
         ),
         const SizedBox(height: 8),
         Expanded(
-          child: orders.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (_, _) => Center(
-              child: TextButton(
-                onPressed: _refresh,
-                child: const Text('Could not load orders. Retry'),
-              ),
+          child: OrderReadView<List<CustomerOrder>>(
+            key: ValueKey((ref.watch(orderRepositoryProvider), _query)),
+            result: orders,
+            refresh: _refresh,
+            unavailable: const Center(
+              child: Text('Sign in again to see your orders.'),
             ),
-            data: (rows) {
+            content: (rows) {
               if (rows.isEmpty && _page == 0) {
                 return Center(
                   child: Text(_past ? 'No past orders' : 'No active orders'),
@@ -164,7 +164,11 @@ class _OrderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final pending = order.status == OrderStatus.pending;
     final action = pending
-        ? (order.paymentExpired ? 'View payment' : 'Pay or cancel')
+        ? (order.paymentExpired
+              ? 'View payment'
+              : order.paymentStatus == null
+              ? 'Pay or cancel'
+              : 'Resume payment')
         : (order.status.past ? 'View details' : 'Track Order');
     final count = order.itemCount;
     final first = order.items.firstOrNull;
@@ -215,6 +219,11 @@ class _OrderCard extends StatelessWidget {
                 '$count ${count == 1 ? 'item' : 'items'} · ${orderTime(context, order.placedAt)}',
                 style: theme.bodySmall,
               ),
+              if (pending && !order.paymentExpired)
+                Text(
+                  'Pay by ${TimeOfDay.fromDateTime(order.paymentDeadline.toLocal()).format(context)}',
+                  style: theme.bodySmall,
+                ),
               if (order.status == OrderStatus.cancelled &&
                   order.paymentStatus != null)
                 Text(order.paymentLabel),

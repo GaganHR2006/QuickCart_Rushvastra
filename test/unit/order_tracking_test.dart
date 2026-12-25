@@ -97,6 +97,42 @@ void main() {
     },
   );
 
+  test(
+    'repository maps permission errors but keeps transport errors retryable',
+    () async {
+      var denied = true;
+      final client = SupabaseClient(
+        'https://quickcart.invalid',
+        'test',
+        authOptions: const FlutterAuthClientOptions(
+          localStorage: EmptyLocalStorage(),
+          autoRefreshToken: false,
+        ),
+        httpClient: MockClient((request) async {
+          if (!denied) throw TimeoutException('offline');
+          return http.Response(
+            jsonEncode({'code': '42501', 'message': 'denied'}),
+            403,
+            request: request,
+            headers: {'Content-Type': 'application/json'},
+          );
+        }),
+      );
+      addTearDown(client.dispose);
+      final source = SupabaseOrderRepository(client, 'buyer');
+      await expectLater(
+        source.details('one'),
+        throwsA(isA<OrderAccessDenied>()),
+      );
+      await expectLater(source.list(active), throwsA(isA<OrderAccessDenied>()));
+      denied = false;
+      await expectLater(
+        source.details('one'),
+        throwsA(isA<TimeoutException>()),
+      );
+    },
+  );
+
   test('list provider propagates failures and can be refreshed', () async {
     final provider = ordersPageProvider(active);
     when(() => repo.list(active)).thenThrow(StateError('offline'));

@@ -47,7 +47,14 @@ final orderDetailsProvider = StreamProvider.autoDispose
             timer?.cancel();
           }
         } catch (error, stack) {
-          if (!stopped) events.addError(error, stack);
+          if (stopped) return;
+          if (error is OrderAccessDenied) {
+            stopped = true;
+            timer?.cancel();
+            events.add(null);
+          } else {
+            events.addError(error, stack);
+          }
         } finally {
           loading = false;
         }

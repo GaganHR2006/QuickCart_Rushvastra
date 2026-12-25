@@ -147,6 +147,10 @@ class OrderDetails {
 
 typedef OrderPage = ({bool past, int page});
 
+class OrderAccessDenied implements Exception {
+  const OrderAccessDenied();
+}
+
 abstract interface class OrderRepository {
   static const pageSize = 20;
 

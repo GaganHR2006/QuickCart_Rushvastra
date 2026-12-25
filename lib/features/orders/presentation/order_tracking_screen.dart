@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../domain/order.dart';
 import 'order_format.dart';
 import 'order_providers.dart';
+import 'order_read_view.dart';
 import 'order_timeline.dart';
 
 class OrderTrackingScreen extends ConsumerWidget {
@@ -38,21 +39,53 @@ class OrderTrackingScreen extends ConsumerWidget {
         ],
       ),
       body: SafeArea(
-        child: result.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, _) => Center(
-            child: TextButton(
-              onPressed: refresh,
-              child: const Text('Could not load order. Retry'),
-            ),
-          ),
-          data: (details) => details == null
-              ? const Center(child: Text('Order unavailable'))
-              : _Body(details),
+        child: OrderReadView<OrderDetails?>(
+          key: ValueKey((ref.watch(orderRepositoryProvider), orderId)),
+          result: result,
+          refresh: refresh,
+          unavailable: const _Unavailable(),
+          content: (details) => _Body(details!),
         ),
       ),
     );
   }
+}
+
+class _Unavailable extends StatelessWidget {
+  const _Unavailable();
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.receipt_long_outlined, size: 42),
+          const SizedBox(height: 12),
+          Text(
+            'Order unavailable',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'This order could not be found for this account.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
+          TextButton(
+            onPressed: () {
+              if (Navigator.canPop(context)) {
+                Navigator.pop(context);
+              } else {
+                context.go(AppRoutes.home);
+              }
+            },
+            child: const Text('Go back'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _Body extends StatelessWidget {

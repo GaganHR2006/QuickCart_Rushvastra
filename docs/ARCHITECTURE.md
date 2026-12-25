@@ -102,7 +102,7 @@ Each feature folder follows a clean layered layout:
 | 4 | Visual search | MVP implemented, embeddings deferred |
 | 5 | Cart, coupons & server-validated pricing | Complete |
 | 6 | Razorpay test-mode checkout and pending payments | Complete, hosted capture verified on Android |
-| 7 | Additional address management and delivery serviceability | Deferred |
-| 8 | Order tracking (Realtime) & FCM notifications | Pending |
+| 7 | Order history, tracking and recovery | Polling implemented through gate 7.4. Realtime pending review. |
+| 8 | FCM notifications | Pending |
 | 9 | Flutter UI & Stitch MCP design integration | Pending |
 | 10 | Integration testing & release preparation | Pending |

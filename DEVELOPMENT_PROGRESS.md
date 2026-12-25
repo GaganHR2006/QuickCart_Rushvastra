@@ -143,6 +143,23 @@ recorded one captured INR payment for 63,900 paise, a provider payment ID
 and one transition from pending to confirmed. The amount matched the order
 total. No live funds moved.
 
+## Phase 7 — Customer order tracking through gate 7.4
+
+- My Orders reads the current buyer’s active and past orders through RLS. The
+  tracking screen checks every five seconds while visible and nonterminal.
+  It pauses in the background and checks immediately when the app resumes.
+- The last successful timeline or list stays visible during a temporary read
+  failure. Retry refreshes that view. Missing or unauthorized orders clear
+  private data. An unfinished payment reopens checkout for the same order
+  and requires explicit customer action.
+- The emulator displayed a paid test order progressing from confirmed to
+  store accepted on the next polling check. This used a single guarded
+  development data update. No stock was consumed.
+- The local migration locks inventory by ID before delivery or release.
+  Local pgTAP checks both locks before the first write on two-SKU orders.
+  The migration awaits hosted deployment. Private Broadcast is deferred
+  to gate 7.5 after review.
+
 ## Address and delivery follow-up
 
 In progress. Checkout checks the default address against the specific store
